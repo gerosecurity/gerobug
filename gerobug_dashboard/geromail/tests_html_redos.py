@@ -4,7 +4,11 @@ import time
 
 from django.test import SimpleTestCase
 
-from geromail import geroparser
+from geromail import gerofilter, geroparser
+
+
+def legacy_strip_angle_pairs(text):
+    return re.sub(r'<[^>]*>', '', text)
 
 
 def legacy_rm_html_tags(text):
@@ -91,5 +95,63 @@ class RmHtmlTagsTimingTests(SimpleTestCase):
             payload = pattern * (TIMING_SIZE // len(pattern))
             started = time.perf_counter()
             geroparser.rm_html_tags(payload)
+            elapsed = time.perf_counter() - started
+            self.assertLess(elapsed, 2.0, '{0!r} took {1:.3f}s'.format(pattern, elapsed))
+
+
+ENDPOINT_ALPHABET = [
+    '<', '>', 'a', 'Z', ' ', '/', '=', '"',
+    'http://x', '<a>', '</a>', '<>', 'br', 'div',
+]
+
+ENDPOINT_FIXED = [
+    '',
+    'https://example.com/login',
+    '<',
+    '>',
+    '<>',
+    '<<',
+    '<a>',
+    'x<a>y',
+    'x<a y',
+    'http://example.com/<script>',
+    '<<<<>',
+    'tail<',
+    '>head',
+    'a<>b',
+    '<a<b>c>',
+    '<a href="x">y</a>',
+    'https://example.com/?q=<b>',
+    '<<a>>',
+]
+
+
+def endpoint_of(value):
+    return gerofilter.parse_body('ENDPOINT: ' + value)[1]
+
+
+class ParseBodyEndpointDifferentialTests(SimpleTestCase):
+
+    def test_fixed_endpoints_match_legacy_regex(self):
+        for sample in ENDPOINT_FIXED:
+            with self.subTest(sample=sample):
+                self.assertEqual(endpoint_of(sample), legacy_strip_angle_pairs(sample).strip())
+
+    def test_seeded_random_endpoints_match_legacy_regex(self):
+        rnd = random.Random(20261128)
+        for _ in range(20000):
+            size = rnd.randint(0, 16)
+            sample = ''.join(rnd.choice(ENDPOINT_ALPHABET) for _ in range(size))
+            if endpoint_of(sample) != legacy_strip_angle_pairs(sample).strip():
+                self.fail('mismatch for {0!r}'.format(sample))
+
+
+class ParseBodyTimingTests(SimpleTestCase):
+
+    def test_long_angle_runs_in_endpoint_finish_quickly(self):
+        for pattern in ['<', '<a', '<\r', '<>']:
+            payload = pattern * (TIMING_SIZE // len(pattern))
+            started = time.perf_counter()
+            gerofilter.parse_body('ENDPOINT: ' + payload)
             elapsed = time.perf_counter() - started
             self.assertLess(elapsed, 2.0, '{0!r} took {1:.3f}s'.format(pattern, elapsed))

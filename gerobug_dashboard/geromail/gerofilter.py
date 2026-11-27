@@ -369,6 +369,22 @@ _FIELD_LINE_RE = re.compile(
     r'^\s*+\**+\s*+(TYPE|ENDPOINT|SUMMARY)\s*+\**+\s*+[=:-]\s*+(.*)$', re.IGNORECASE)
 
 
+def _strip_angle_pairs(text):
+    parts = []
+    pos = 0
+    while True:
+        start = text.find('<', pos)
+        if start == -1:
+            break
+        close = text.find('>', start + 1)
+        if close == -1:
+            break
+        parts.append(text[pos:start])
+        pos = close + 1
+    parts.append(text[pos:])
+    return ''.join(parts)
+
+
 # PARSE EMAIL BODY
 def parse_body(body):
     fields = {'TYPE': [], 'ENDPOINT': [], 'SUMMARY': []}
@@ -387,7 +403,7 @@ def parse_body(body):
 
         atk_type = ' '.join(part for part in fields['TYPE'] if part).strip()
         endpoint = ' '.join(part for part in fields['ENDPOINT'] if part).strip()
-        endpoint = re.sub(r'<[^>]*>', '', endpoint).strip()
+        endpoint = _strip_angle_pairs(endpoint).strip()
         summary = '\n'.join(fields['SUMMARY']).strip()
 
     except Exception as e:
