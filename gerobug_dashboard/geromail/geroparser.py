@@ -461,6 +461,17 @@ def bounce_matches_report(info):
     return bool(report) and report.hunter_email.lower() == str(info.get('failed_to', '')).lower()
 
 
+MAX_BODY_CHARS = 262144
+
+
+def _cap_body(text):
+    if text and len(text) > MAX_BODY_CHARS:
+        logging.getLogger("Gerologger").warning(
+            f"Mail body cut from {len(text)} to {MAX_BODY_CHARS} characters")
+        return text[:MAX_BODY_CHARS]
+    return text
+
+
 def _strip_tag_runs(text, opener, replacement):
     lines = text.split('\n')
     for index, line in enumerate(lines):
@@ -527,6 +538,7 @@ def extract_email_body(msg):
                 text = payload.decode(charset, errors='ignore')
             except (LookupError, AttributeError):
                 text = payload.decode('utf-8', errors='ignore')
+            text = _cap_body(text)
             if not text.strip():
                 continue
             if content_type == 'text/plain':
@@ -539,9 +551,9 @@ def extract_email_body(msg):
         if payload is not None:
             charset = msg.get_content_charset() or 'utf-8'
             try:
-                body = payload.decode(charset, errors='ignore')
+                body = _cap_body(payload.decode(charset, errors='ignore'))
             except (LookupError, AttributeError):
-                body = payload.decode('utf-8', errors='ignore')
+                body = _cap_body(payload.decode('utf-8', errors='ignore'))
         else:
             body = ""
 

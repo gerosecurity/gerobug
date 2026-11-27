@@ -105,6 +105,8 @@
   Fields.
 - Mail intake: HTML tag stripping no longer slows down on long runs of `<` in
   a message body.
+- Mail intake: message bodies longer than 256K characters are cut before
+  parsing.
 
 ### Upgrade notes
 
