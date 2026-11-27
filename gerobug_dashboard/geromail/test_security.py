@@ -109,7 +109,7 @@ class FetchLimitTests(TestCase):
         fake = mock.Mock()
         fake.fetch.return_value = ('OK', [b'1 ()'])
         self.assertEqual(geroparser.bounded_fetch(fake, 1), ('NO', []))
-        fake.fetch.assert_called_once_with('1', '(RFC822.SIZE)')
+        fake.fetch.assert_called_once_with('1', geroparser.PREFLIGHT_ITEMS)
 
     def test_oversize_recovery_is_not_fetched(self):
         report = make_report()
@@ -119,7 +119,7 @@ class FetchLimitTests(TestCase):
         fake.fetch.return_value = ('OK', [b'1 (RFC822.SIZE 41943041)'])
         with mock.patch.object(geroparser.imaplib, 'IMAP4_SSL', return_value=fake), mock.patch.object(geroparser.os, 'makedirs'):
             self.assertFalse(geroparser.recover_loss_file(report.pk, None))
-        fake.fetch.assert_called_once_with('1', '(RFC822.SIZE)')
+        fake.fetch.assert_called_once_with('1', geroparser.PREFLIGHT_ITEMS)
 
 
 class CookieConfigurationTests(TestCase):
@@ -157,7 +157,7 @@ class CumulativeLimitTests(TestCase):
         fake = mock.Mock()
         fake.fetch.return_value = ('OK', [b'1 (RFC822.SIZE 41943041)'])
         self.assertEqual(geroparser.bounded_fetch(fake, 1), ('NO', []))
-        fake.fetch.assert_called_once_with('1', '(RFC822.SIZE)')
+        fake.fetch.assert_called_once_with('1', geroparser.PREFLIGHT_ITEMS)
 
 
 class RecoveryPositiveTests(TestCase):

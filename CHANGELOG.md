@@ -107,6 +107,8 @@
   a message body.
 - Mail intake: message bodies longer than 256K characters are cut before
   parsing.
+- Mail intake: messages with oversized headers, too many parts or very large
+  text parts are refused before parsing.
 
 ### Upgrade notes
 

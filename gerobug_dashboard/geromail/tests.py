@@ -668,12 +668,61 @@ SUBMIT_HTML = ("<html><body><p>TYPE=Account Takeover (ATO)<br>"
                "&nbsp;and the org id.</p></body></html>")
 
 
+def _imap_quote(value):
+    if value is None:
+        return b"NIL"
+    text = str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return b'"' + text.encode("utf-8", errors="replace") + b'"'
+
+
+def _imap_params(part):
+    params = [(name, value) for name, value in (part.get_params() or [])[1:] if value != ""]
+    if not params:
+        return b"NIL"
+    body = b" ".join(_imap_quote(name.upper()) + b" " + _imap_quote(value)
+                     for name, value in params)
+    return b"(" + body + b")"
+
+
+def imap_bodystructure(part):
+    if part.get_content_maintype() == "multipart":
+        children = b"".join(imap_bodystructure(child) for child in part.get_payload())
+        return (b"(" + children + b" "
+                + _imap_quote(part.get_content_subtype().upper()) + b")")
+
+    payload = part.get_payload(decode=False) or ""
+    if isinstance(payload, str):
+        payload = payload.encode("utf-8", errors="replace")
+    fields = [
+        _imap_quote(part.get_content_maintype().upper()),
+        _imap_quote(part.get_content_subtype().upper()),
+        _imap_params(part),
+        _imap_quote(part.get("Content-ID")),
+        _imap_quote(part.get("Content-Description")),
+        _imap_quote((part.get("Content-Transfer-Encoding") or "7BIT").upper()),
+        str(len(payload)).encode(),
+    ]
+    if part.get_content_maintype() == "text":
+        fields.append(str(payload.count(b"\n") + 1).encode())
+    else:
+        fields.append(b"NIL")
+    return b"(" + b" ".join(fields) + b")"
+
+
+def preflight_rows(bodystructure, size=1000, header=b"Subject: preflight"):
+    head = (b"1 (RFC822.SIZE " + str(size).encode() + b" BODYSTRUCTURE "
+            + bodystructure + b" BODY[HEADER]<0> {" + str(len(header)).encode() + b"}")
+    return [(head, header), b")"]
+
+
 class FakeIMAP:
 
-    def __init__(self, messages):
+    def __init__(self, messages, bodystructure=None, preflight=True):
         self.messages = list(messages)
         self.selected = None
         self.searches = []
+        self.bodystructure = bodystructure
+        self.preflight = preflight
 
     def select(self, folder):
         self.selected = folder
@@ -686,8 +735,21 @@ class FakeIMAP:
 
     def fetch(self, num, parts):
         raw = self.messages[int(num) - 1]
-        if parts == "(RFC822.SIZE)":
-            return ("OK", [str(num).encode() + b" (RFC822.SIZE " + str(len(raw)).encode() + b")"])
+        if "BODYSTRUCTURE" in parts:
+            if not self.preflight:
+                return ("OK", [str(num).encode() + b" (RFC822.SIZE "
+                               + str(len(raw)).encode() + b")"])
+            structure = self.bodystructure
+            if structure is None:
+                structure = imap_bodystructure(email.message_from_bytes(raw))
+            blank = raw.find(b"\r\n\r\n")
+            if blank != -1:
+                head = raw[:blank + 4]
+            else:
+                blank = raw.find(b"\n\n")
+                head = raw[:blank + 2] if blank != -1 else raw
+            return ("OK", preflight_rows(structure, size=len(raw),
+                                         header=head[:geroparser.MAX_HEADER_BYTES]))
         header = str(num).encode() + b" (RFC822 {" + str(len(raw)).encode() + b"}"
         return ("OK", [(header, raw)])
 

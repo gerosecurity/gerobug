@@ -52,23 +52,208 @@ def read_submission(msg):
 
 
 MAX_RAW_MESSAGE_BYTES = 40 * 1024 * 1024
+MAX_HEADER_BYTES = 65537
+MAX_MIME_DEPTH = 8
+MAX_TEXT_PART_BYTES = 2097152
+
+PREFLIGHT_ITEMS = '(RFC822.SIZE BODYSTRUCTURE BODY.PEEK[HEADER]<0.65537>)'
+
+_IMAP_SPACE = b" \t\r\n"
+_IMAP_ATOM_STOP = b' \t\r\n()"{'
+
+
+def _imap_response_parts(rows):
+    text = []
+    literals = []
+    for row in rows or []:
+        if isinstance(row, tuple):
+            if isinstance(row[0], (bytes, bytearray)):
+                text.append(bytes(row[0]))
+            literals.append(bytes(row[1]) if isinstance(row[1], (bytes, bytearray)) else b"")
+        elif isinstance(row, (bytes, bytearray)):
+            text.append(bytes(row))
+    return b"".join(text), literals
+
+
+def _imap_tokens(data, literals):
+    tokens = []
+    pos = 0
+    end = len(data)
+    used = 0
+    while pos < end:
+        ch = data[pos:pos + 1]
+        if ch in _IMAP_SPACE:
+            pos += 1
+        elif ch in b"()":
+            tokens.append(ch.decode("ascii"))
+            pos += 1
+        elif ch == b'"':
+            pos += 1
+            chunk = []
+            closed = False
+            while pos < end:
+                c = data[pos:pos + 1]
+                if c == b"\\" and pos + 1 < end:
+                    chunk.append(data[pos + 1:pos + 2])
+                    pos += 2
+                    continue
+                if c == b'"':
+                    pos += 1
+                    closed = True
+                    break
+                chunk.append(c)
+                pos += 1
+            if not closed:
+                raise ValueError("unterminated quoted string")
+            tokens.append(("s", b"".join(chunk)))
+        elif ch == b"{":
+            close = data.find(b"}", pos)
+            if close == -1:
+                raise ValueError("unterminated literal length")
+            digits = data[pos + 1:close]
+            if not digits or not digits.isdigit():
+                raise ValueError("literal length is not a number")
+            tokens.append(("s", literals[used] if used < len(literals) else b""))
+            used += 1
+            pos = close + 1
+            if data[pos:pos + 2] == b"\r\n":
+                pos += 2
+            elif data[pos:pos + 1] == b"\n":
+                pos += 1
+        else:
+            stop = pos
+            while stop < end and data[stop:stop + 1] not in _IMAP_ATOM_STOP:
+                stop += 1
+            tokens.append(("a", data[pos:stop]))
+            pos = stop
+    return tokens
+
+
+def _imap_list(tokens, start):
+    if start >= len(tokens) or tokens[start] != "(":
+        raise ValueError("expected a parenthesised list")
+    top = []
+    stack = [top]
+    index = start + 1
+    while index < len(tokens):
+        token = tokens[index]
+        index += 1
+        if token == "(":
+            node = []
+            stack[-1].append(node)
+            stack.append(node)
+        elif token == ")":
+            stack.pop()
+            if not stack:
+                return top, index
+        else:
+            stack[-1].append(token)
+    raise ValueError("unbalanced parentheses")
+
+
+def _imap_string(item):
+    if not isinstance(item, tuple):
+        return None
+    if item[0] == "s":
+        return item[1]
+    return None if item[1].upper() == b"NIL" else item[1]
+
+
+def _imap_number(item):
+    if isinstance(item, tuple) and item[0] == "a" and item[1].isdigit():
+        return int(item[1])
+    return None
+
+
+def bodystructure_shape(node):
+    leaves = 0
+    depth = 0
+    largest_text = 0
+    stack = [(node, 1)]
+    while stack:
+        current, level = stack.pop()
+        if not isinstance(current, list) or not current:
+            raise ValueError("body part is not a list")
+        if level > depth:
+            depth = level
+        if isinstance(current[0], list):
+            for child in current:
+                if not isinstance(child, list):
+                    break
+                stack.append((child, level + 1))
+            continue
+        leaves += 1
+        media_type = _imap_string(current[0])
+        if media_type is None:
+            raise ValueError("body part has no media type")
+        media_type = media_type.upper()
+        if media_type == b"TEXT":
+            size = _imap_number(current[6]) if len(current) > 6 else None
+            if size is not None and size > largest_text:
+                largest_text = size
+        elif media_type == b"MESSAGE" and len(current) > 8 and isinstance(current[8], list):
+            stack.append((current[8], level + 1))
+    return leaves, depth, largest_text
+
+
+def preflight_refusal(rows):
+    data, literals = _imap_response_parts(rows)
+    tokens = _imap_tokens(data, literals)
+
+    size = None
+    for index, token in enumerate(tokens):
+        if (isinstance(token, tuple) and token[0] == "a"
+                and token[1].upper() == b"RFC822.SIZE" and index + 1 < len(tokens)):
+            size = _imap_number(tokens[index + 1])
+    if size is None or not 0 < size <= MAX_RAW_MESSAGE_BYTES:
+        return f"the server reports its size as {size} bytes"
+
+    shape = None
+    header_bytes = None
+    for index, token in enumerate(tokens):
+        if not isinstance(token, tuple) or token[0] != "a":
+            continue
+        name = token[1].upper()
+        if name == b"BODYSTRUCTURE":
+            shape = bodystructure_shape(_imap_list(tokens, index + 1)[0])
+        elif name.startswith(b"BODY[HEADER]") and index + 1 < len(tokens):
+            value = _imap_string(tokens[index + 1])
+            if value is not None:
+                header_bytes = len(value)
+    if shape is None or header_bytes is None:
+        raise ValueError("the reply carries no BODYSTRUCTURE or no header")
+
+    if header_bytes >= MAX_HEADER_BYTES:
+        return f"its header is over {MAX_HEADER_BYTES - 1} bytes"
+    leaves, depth, largest_text = shape
+    if leaves > gerofilter.MAX_MIME_PARTS:
+        return f"it has {leaves} MIME parts, over the {gerofilter.MAX_MIME_PARTS} we parse"
+    if depth > MAX_MIME_DEPTH:
+        return f"its MIME nesting is {depth} levels deep, over {MAX_MIME_DEPTH}"
+    if largest_text > MAX_TEXT_PART_BYTES:
+        return f"it has a text part of {largest_text} bytes, over {MAX_TEXT_PART_BYTES}"
+    return ""
 
 
 def bounded_fetch(mail, message_id, parts='(RFC822)'):
-    status, rows = mail.fetch(str(message_id), '(RFC822.SIZE)')
+    number = str(int(message_id))
+    status, rows = mail.fetch(number, PREFLIGHT_ITEMS)
     if status != 'OK':
+        logging.getLogger("Gerologger").warning(
+            f"Preflight for email ID {number} returned {status}, skipping the mail")
         return ('NO', [])
-    sizes = []
-    for row in rows:
-        header = row[0] if isinstance(row, tuple) else row
-        if not isinstance(header, bytes):
-            continue
-        match = re.search(rb'RFC822.SIZE\s+(\d+)', header)
-        if match:
-            sizes.append(int(match.group(1)))
-    if len(sizes) != 1 or not 0 < sizes[0] <= MAX_RAW_MESSAGE_BYTES:
+    try:
+        refusal = preflight_refusal(rows)
+    except (ValueError, IndexError, TypeError) as e:
+        logging.getLogger("Gerologger").warning(
+            f"Could not read the BODYSTRUCTURE preflight for email ID {number} "
+            f"({e}); parsing the message as before")
+        refusal = ""
+    if refusal:
+        logging.getLogger("Gerologger").warning(
+            f"Email ID {number} refused before parsing: {refusal}")
         return ('NO', [])
-    return mail.fetch(str(message_id), parts)
+    return mail.fetch(number, parts)
 
 
 def parse_raw_message(raw):
@@ -613,6 +798,8 @@ def read_mail(mail, folder_name='inbox'):
                 try:
                     i = int(i_str)
                     data = bounded_fetch(mail, i, '(INTERNALDATE RFC822)')
+                    if data[0] != 'OK':
+                        continue
                     for response_part in data:
                         arr = response_part[0]
 
