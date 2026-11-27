@@ -103,6 +103,8 @@
   matching the buttons on the report page. Reopening a Not Valid report stays
   available to superusers through Settings > Troubleshooting > Override Report
   Fields.
+- Mail intake: HTML tag stripping no longer slows down on long runs of `<` in
+  a message body.
 
 ### Upgrade notes
 

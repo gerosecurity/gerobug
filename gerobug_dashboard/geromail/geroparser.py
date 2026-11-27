@@ -461,11 +461,33 @@ def bounce_matches_report(info):
     return bool(report) and report.hunter_email.lower() == str(info.get('failed_to', '')).lower()
 
 
+def _strip_tag_runs(text, opener, replacement):
+    lines = text.split('\n')
+    for index, line in enumerate(lines):
+        if opener not in line:
+            continue
+        parts = []
+        pos = 0
+        while True:
+            start = line.find(opener, pos)
+            if start == -1:
+                break
+            close = line.find('>', start + len(opener))
+            if close == -1:
+                break
+            parts.append(line[pos:start])
+            parts.append(replacement)
+            pos = close + 1
+        parts.append(line[pos:])
+        lines[index] = ''.join(parts)
+    return '\n'.join(lines)
+
+
 def rm_html_tags(text):
     text = text.replace('&nbsp;', '')
-    text = re.sub(r'<br.*?>', '\n', text)
-    text = re.sub(r'<div.*?>', '\n', text)
-    text = re.sub(r'<.*?>', '', text)
+    text = _strip_tag_runs(text, '<br', '\n')
+    text = _strip_tag_runs(text, '<div', '\n')
+    text = _strip_tag_runs(text, '<', '')
 
     return text
 
