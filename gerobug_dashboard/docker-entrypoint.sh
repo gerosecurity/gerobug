@@ -3,6 +3,9 @@
 echo "[LOG] Waiting for Database Initialization"
 sleep 15
 
+echo "[LOG] Checking the database collation"
+python manage.py check_db_collation
+
 # Making migrations
 echo "[LOG] Making migrations"
 python manage.py makemigrations prerequisites
