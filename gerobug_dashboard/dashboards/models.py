@@ -163,7 +163,12 @@ def revoke_points(report):
                 f"no bug hunter row for {report.hunter_email}")
             report.report_score_awarded = 0
             return 0
-        hunter.hunter_scores = max(0, (hunter.hunter_scores or 0) - points)
+        score = max(0, hunter.hunter_scores or 0)
+        if points > score:
+            logging.getLogger("Gerologger").warning(
+                f"Hall of Fame: revoke of {points} on report {report.report_id} "
+                f"exceeds {hunter.hunter_username}'s score {score}; recompute the hunter")
+        hunter.hunter_scores = max(0, score - points)
         hunter.save(update_fields=['hunter_scores'])
     report.report_score_awarded = 0
     return points
@@ -285,6 +290,10 @@ def rescore_hall_of_fame():
         state = HallOfFameScoring.objects.select_for_update().get(pk=1)
         if state.scoring_version >= HOF_SCORING_VERSION:
             return 0
+        backfilled = backfill_report_score_awarded()
+        if backfilled:
+            logging.getLogger("Gerologger").info(
+                f"Hall of Fame: backfilled awarded points for {backfilled} completed report(s)")
         rescored = 0
         for hunter in BugHunter.objects.order_by('pk'):
             recompute_hunter_score(hunter)

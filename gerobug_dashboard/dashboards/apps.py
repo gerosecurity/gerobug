@@ -12,7 +12,7 @@ class DashboardsConfig(AppConfig):
             import logging
             from logging.handlers import TimedRotatingFileHandler
             from geromail.thread import RunGeromailThread
-            from dashboards.models import BugReport, BugHunter, ReportStatus, StaticRules, BlacklistRule, CertificateData, Personalization, UserProfile, BugReportUpdate, BugReportNDA, backfill_report_score_awarded, rescore_hall_of_fame
+            from dashboards.models import BugReport, BugHunter, ReportStatus, StaticRules, BlacklistRule, CertificateData, Personalization, UserProfile, BugReportUpdate, BugReportNDA, rescore_hall_of_fame
             from django.contrib.auth.models import Group, Permission, User
             from django.core.exceptions import ObjectDoesNotExist
             from prerequisites.models import MailBox
@@ -179,11 +179,6 @@ class DashboardsConfig(AppConfig):
                 if updated:
                     logging.getLogger("Gerologger").info(f"Unfolded {updated} report title(s)")
 
-            def init_report_score_awarded():
-                updated = backfill_report_score_awarded()
-                if updated:
-                    logging.getLogger("Gerologger").info(f"Backfilled awarded points for {updated} completed report(s)")
-
             def init_hall_of_fame_rescore():
                 try:
                     rescore_hall_of_fame()
@@ -207,7 +202,6 @@ class DashboardsConfig(AppConfig):
             init_theme_defaults()
             init_user_profiles()
             init_uan_file_flags()
-            init_report_score_awarded()
             init_clean_report_titles()
             init_hall_of_fame_rescore()
 

@@ -1045,6 +1045,43 @@ class ScoreSyncTests(TestCase):
         self._override(6)
         self.assertEqual((self.hunter.hunter_scores, self.report.report_score_awarded), (0, 0))
 
+    def test_backfill_does_not_run_on_a_scored_install(self):
+        from dashboards.models import (HOF_SCORING_VERSION, HallOfFameScoring,
+                                       report_points, rescore_hall_of_fame)
+        BugReport.objects.filter(report_id=self.report.report_id).update(
+            report_status=7, report_score_awarded=0)
+        self.report.refresh_from_db()
+        self.assertEqual(report_points(self.report), 21)
+        HallOfFameScoring.objects.update_or_create(
+            pk=1, defaults={"scoring_version": HOF_SCORING_VERSION})
+        self.assertEqual(rescore_hall_of_fame(), 0)
+        self.report.refresh_from_db()
+        self.hunter.refresh_from_db()
+        self.assertEqual((self.report.report_score_awarded, self.hunter.hunter_scores), (0, 10))
+
+    def test_fresh_install_rescore_backfills_awards(self):
+        from dashboards.models import HallOfFameScoring, rescore_hall_of_fame
+        BugHunter.objects.all().delete()
+        BugReport.objects.filter(report_id=self.report.report_id).update(
+            report_status=7, report_score_awarded=0)
+        HallOfFameScoring.objects.update_or_create(pk=1, defaults={"scoring_version": 0})
+        rescore_hall_of_fame()
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.report_score_awarded, 21)
+
+    def test_revoke_beyond_the_score_logs_a_warning(self):
+        from dashboards.models import revoke_points
+        BugReport.objects.filter(report_id=self.report.report_id).update(
+            report_status=7, report_score_awarded=50)
+        self.report.refresh_from_db()
+        with self.assertLogs("Gerologger", level="WARNING") as logs:
+            self.assertEqual(revoke_points(self.report), 50)
+        self.hunter.refresh_from_db()
+        self.assertEqual(self.hunter.hunter_scores, 0)
+        self.assertTrue(any("Hall of Fame: revoke of 50 on report AB12CD34EF56 exceeds "
+                            "Hunter's score 10; recompute the hunter" in line
+                            for line in logs.output), logs.output)
+
 
 def read_setting_template():
     import os
