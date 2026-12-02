@@ -3,7 +3,6 @@ from pathlib import Path
 from unittest import mock
 
 from django.core.management import call_command
-from django.db import connection
 from django.test import SimpleTestCase, TestCase
 
 
@@ -30,7 +29,10 @@ class FakeCursor:
 
 def run_with(cursor):
     out = StringIO()
-    with mock.patch.object(connection, "cursor", return_value=cursor):
+    fake = mock.Mock()
+    fake.cursor.return_value = cursor
+    fake.ops.quote_name.side_effect = lambda name: f'"{name}"'
+    with mock.patch("dashboards.management.commands.check_db_collation.connection", fake):
         call_command("check_db_collation", stdout=out)
     return out.getvalue()
 
@@ -93,7 +95,9 @@ class UpdaterTests(SimpleTestCase):
         self.update = text[text.index("Gerobug Updater"):text.index("Gerobug Restarter")]
 
     def test_a_failed_pull_stops_before_the_rebuild(self):
-        self.assertIn('if ! git fetch origin "$GEROBUG_BRANCH" || ! git merge --ff-only', self.update)
+        self.assertIn('if ! git fetch origin "$GEROBUG_BRANCH"; then', self.update)
+        self.assertIn('if ! git merge --ff-only "origin/$GEROBUG_BRANCH"; then', self.update)
+        self.assertLess(self.update.index("Could not fetch"), self.update.index("docker compose down"))
         self.assertLess(self.update.index("Could not pull"), self.update.index("docker compose down"))
 
     def test_copied_files_are_saved_and_restored_before_the_pull(self):
