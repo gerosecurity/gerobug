@@ -56,24 +56,27 @@ class CheckDbCollationTests(SimpleTestCase):
         run_with(cursor)
         self.assertEqual(len(cursor.executed), 1)
 
-    def test_glibc_data_under_musl_rebuilds_and_refreshes(self):
+    def test_glibc_data_under_musl_rebuilds_and_clears_the_recorded_version(self):
         cursor = FakeCursor(("gerobug_db", "2.41", None))
         out = run_with(cursor)
         self.assertIn("changed from 2.41 to none", out)
         self.assertEqual(cursor.executed[1], 'REINDEX DATABASE "gerobug_db"')
-        self.assertEqual(cursor.executed[2], 'ALTER DATABASE "gerobug_db" REFRESH COLLATION VERSION')
+        self.assertEqual(cursor.executed[2],
+                         "UPDATE pg_database SET datcollversion = NULL WHERE datname = current_database()")
+        self.assertFalse(any("REFRESH COLLATION VERSION" in s for s in cursor.executed))
         self.assertIn("Indexes rebuilt", out)
 
-    def test_a_changed_glibc_version_rebuilds(self):
+    def test_a_changed_glibc_version_rebuilds_and_refreshes(self):
         cursor = FakeCursor(("gerobug_db", "2.36", "2.41"))
         run_with(cursor)
         self.assertTrue(cursor.executed[1].startswith("REINDEX DATABASE"))
+        self.assertEqual(cursor.executed[2], 'ALTER DATABASE "gerobug_db" REFRESH COLLATION VERSION')
 
     def test_a_failed_reindex_keeps_the_old_version_so_the_next_start_retries(self):
         cursor = FakeCursor(("gerobug_db", "2.41", None), fail_on="REINDEX")
         out = run_with(cursor)
         self.assertIn("[ERROR]", out)
-        self.assertFalse(any(s.startswith("ALTER DATABASE") for s in cursor.executed))
+        self.assertFalse(any(s.startswith(("ALTER DATABASE", "UPDATE pg_database")) for s in cursor.executed))
 
     def test_an_unreadable_version_does_not_stop_the_start(self):
         cursor = FakeCursor(None, fail_on="SELECT")

@@ -24,7 +24,11 @@ class Command(BaseCommand):
             quoted = connection.ops.quote_name(name)
             try:
                 cursor.execute(f"REINDEX DATABASE {quoted}")
-                cursor.execute(f"ALTER DATABASE {quoted} REFRESH COLLATION VERSION")
+                if actual:
+                    cursor.execute(f"ALTER DATABASE {quoted} REFRESH COLLATION VERSION")
+                else:
+                    cursor.execute(
+                        "UPDATE pg_database SET datcollversion = NULL WHERE datname = current_database()")
             except Exception as e:
                 self.stdout.write(f"[ERROR] Rebuilding the indexes failed, it is retried on the next start: {e}")
                 return
