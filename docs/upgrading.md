@@ -10,16 +10,70 @@ cd gerobug
 
 The updater:
 
-1. Pulls the latest `main` branch.
-2. Copies the logo, templates, report files and host settings out of the running `dashboard` container.
-3. Rebuilds and restarts the containers. Database migrations run automatically on startup.
-4. Refreshes the sample files.
+1. Stops if the checkout has local edits outside the logo, templates and host
+   file, and lists them. Nothing is changed.
+2. Fetches the latest version of the branch the checkout is on (`main` by
+   default).
+3. Stops if the running database was created by a different PostgreSQL major
+   version than the new release uses. See [Database version](#database-version).
+4. Saves your logo, templates and host file to `update_backup/<time>/`, then
+   pulls. If the pull fails, the saved files are put back and Gerobug keeps
+   running the previous version.
+5. Copies the logo, templates, report files and host settings out of the running `dashboard` container.
+6. Rebuilds and restarts the containers. Database migrations run automatically on startup.
+7. Refreshes the sample files.
 
 Your database (`db_data/`), secrets and logs stay in place.
+
+{% hint style="info" %}
+If the updater stops, it prints why and leaves the running version untouched.
+Fix the reason it names and run UPDATE again.
+{% endhint %}
 
 {% hint style="warning" %}
 Back up `db_data/`, `gerobug_dashboard/secrets/` and the report files before upgrading a production instance.
 {% endhint %}
+
+## Database version
+
+Gerobug v2.6 and earlier used the `postgres:latest` image. From v2.6b on, the
+database runs on `postgres:17-alpine`. An install that started on v2.6 or
+earlier can hold data from another PostgreSQL version, which the new image
+cannot open. Check before upgrading:
+
+```bash
+cat db_data/PG_VERSION
+```
+
+**17:** nothing to do. If the database was created on the Debian based
+`postgres:latest` image, Gerobug notices the different text sorting library on
+first boot, logs `Database collation changed ... rebuilding every index` and
+rebuilds the indexes once. This takes seconds to minutes depending on size.
+
+**16 or lower:** the new image refuses to start on this data. Dump the database
+with the old image and restore it into a fresh one:
+
+```bash
+docker compose exec -T db pg_dump -U gerobug -Fc gerobug_db > gerobug_db.dump
+docker compose down
+sudo mv db_data db_data.pg-old
+./gerobug.sh
+# choose 2) UPDATE
+```
+
+The update now starts on an empty database and its first boot creates empty
+tables. Restore your data into it, then restart:
+
+```bash
+docker compose stop dashboard web
+docker compose exec -T db psql -U gerobug -d gerobug_db -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+docker compose exec -T db pg_restore -U gerobug -d gerobug_db --no-owner < gerobug_db.dump
+./gerobug.sh
+# choose 3) RESTART
+```
+
+Keep `db_data.pg-old` and `gerobug_db.dump` until you have checked that your
+reports are all there.
 
 ## Upgrade Notes
 
@@ -105,6 +159,11 @@ by this option.
 * Report titles stored with line breaks from folded subjects are unfolded once on
   first boot.
 * Existing stored attachments are not retrospectively repaired.
+* **Upgrading from v2.x.** Mailbox passwords and webhook URLs stored in plain
+  text are encrypted on first boot with a new `FIELD_ENCRYPTION_KEY`, which is
+  written to `gerobug_dashboard/secrets/gerobug_secret.env`. Back that file up.
+  Check the [Database version](#database-version) first if the install started
+  on v2.6 or earlier.
 
 ### v3.1
 
