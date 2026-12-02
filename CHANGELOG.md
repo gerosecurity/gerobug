@@ -131,6 +131,17 @@
 - Existing stored attachments and scores are not retrospectively repaired.
   Existing Settings > Rules text is preserved; administrators should
   communicate the new message limits to hunters.
+- **UPDATE no longer rebuilds an old version silently.** It stops before
+  changing anything when the checkout has local edits outside the files it
+  manages, when the pull fails, or when the database was created by a different
+  PostgreSQL major version than the new release runs. Your logo, templates and
+  host file are saved to `update_backup/<time>/` before the pull, so a
+  customised NDA template no longer blocks it.
+- **Installs from v2.6 or earlier** may hold a database created by
+  `postgres:latest`. A major version other than 17 must be dumped and restored
+  first (see Upgrading > Database version). A version 17 database created on
+  the Debian image is reindexed once on first boot under the Alpine image,
+  because the two sort text differently.
 
 ## v4.0 - 29 OCT 2026
 

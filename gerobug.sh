@@ -378,16 +378,6 @@ case $ACTION in
     fi
     ANS=''
 
-    echo -e "\n=========================="
-    echo "PULL LATEST UPDATES"
-    echo "=========================="
-    git branch --set-upstream-to=origin/main
-    git pull
-    sleep 1
-
-    echo -e "\n=========================="
-    echo "BACKUP CURRENT FILES"
-    echo "=========================="
     GEROBUG_DASHBOARD=$(docker container ls | grep -E '(_|-){1}dashboard' | awk '{print $1}')
 
     if [[ $GEROBUG_DASHBOARD == "" ]]; then
@@ -395,6 +385,54 @@ case $ACTION in
         exit 1
     fi
 
+    echo -e "\n=========================="
+    echo "PULL LATEST UPDATES"
+    echo "=========================="
+    GEROBUG_COPIED=(gerobug_web/static/logo.png gerobug_dashboard/static/logo.png gerobug_dashboard/static/templates gerobug_dashboard/gerobug_host)
+    GEROBUG_EXCLUDES=()
+    for f in "${GEROBUG_COPIED[@]}"; do
+        GEROBUG_EXCLUDES+=(":(exclude)$f")
+    done
+    if [[ -n $(git status --porcelain --untracked-files=no -- . "${GEROBUG_EXCLUDES[@]}") ]]; then
+        echo "These local changes would block the update:"
+        git status --short --untracked-files=no -- . "${GEROBUG_EXCLUDES[@]}"
+        echo "Commit or move them away, then run UPDATE again. Nothing was changed."
+        exit 1
+    fi
+
+    GEROBUG_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    [[ "$GEROBUG_BRANCH" == "HEAD" ]] && GEROBUG_BRANCH=main
+    if ! git fetch origin "$GEROBUG_BRANCH"; then
+        echo "Could not fetch $GEROBUG_BRANCH. Nothing was changed."
+        exit 1
+    fi
+
+    GEROBUG_PG_DATA=$(docker compose exec -T db cat /var/lib/postgresql/data/PG_VERSION 2>/dev/null | tr -d '\r\n')
+    GEROBUG_PG_IMAGE=$(git show "origin/$GEROBUG_BRANCH:docker-compose.yml" | grep -oE "postgres:[0-9]+" | head -1 | cut -d: -f2)
+    if [[ -n $GEROBUG_PG_DATA && -n $GEROBUG_PG_IMAGE && $GEROBUG_PG_DATA != "$GEROBUG_PG_IMAGE" ]]; then
+        echo "The database was created by PostgreSQL $GEROBUG_PG_DATA, but the new version runs PostgreSQL $GEROBUG_PG_IMAGE."
+        echo "Nothing was changed. Follow \"Database version\" in the Upgrading guide, then run UPDATE again."
+        exit 1
+    fi
+
+    GEROBUG_SAVED="update_backup/$(date +%Y%m%d-%H%M%S)"
+    mkdir -p "$GEROBUG_SAVED"
+    for f in "${GEROBUG_COPIED[@]}"; do
+        [[ -e "$f" ]] && cp -r --parents "$f" "$GEROBUG_SAVED/"
+    done
+    git checkout -- "${GEROBUG_COPIED[@]}"
+    echo "Your logo, templates and host file are saved in $GEROBUG_SAVED and are copied back from the running container."
+
+    if ! git merge --ff-only "origin/$GEROBUG_BRANCH"; then
+        cp -r "$GEROBUG_SAVED/." .
+        echo "Could not pull the latest $GEROBUG_BRANCH. Gerobug was not rebuilt and is still running the previous version."
+        exit 1
+    fi
+    sleep 1
+
+    echo -e "\n=========================="
+    echo "BACKUP CURRENT FILES"
+    echo "=========================="
     docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_web/static/
     docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_dashboard/static/
     docker cp $GEROBUG_DASHBOARD:/src/static/templates gerobug_dashboard/static/

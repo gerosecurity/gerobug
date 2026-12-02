@@ -10,5 +10,6 @@ __pycache__/
 */*/*migrations*
 
 secrets/
+update_backup/
 clear_caches*
 flush_migrate*
