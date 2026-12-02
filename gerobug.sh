@@ -381,8 +381,10 @@ case $ACTION in
     echo -e "\n=========================="
     echo "PULL LATEST UPDATES"
     echo "=========================="
-    git branch --set-upstream-to=origin/main
-    git pull
+    GEROBUG_BRANCH=$(git rev-parse --abbrev-ref HEAD)
+    [[ "$GEROBUG_BRANCH" == "HEAD" ]] && GEROBUG_BRANCH=main
+    git fetch origin "$GEROBUG_BRANCH"
+    git merge --ff-only "origin/$GEROBUG_BRANCH"
     sleep 1
 
     echo -e "\n=========================="
