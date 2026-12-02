@@ -55,6 +55,8 @@ they are hidden. Per hunter:
 overwrites manual corrections and cannot be undone, so it needs a typed
 `RECOMPUTE` confirmation.
 
+<figure><img src=".gitbook/assets/v4-settings-hall-of-fame.png" alt="Settings > Troubleshooting > Hall of Fame with the hunter table and the Recompute all confirmation"><figcaption><p>Settings &gt; Troubleshooting &gt; Hall of Fame</p></figcaption></figure>
+
 Every action here is written to the server log with the old and new values and
 the username that performed it.
 

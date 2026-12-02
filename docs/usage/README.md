@@ -15,7 +15,11 @@ The dashboard is a Kanban board with one column per active status (Need to Revie
 * **Duplicate badge.** A warning on a card means it may duplicate an earlier report. Duplicate detection ignores differences in scheme, host case, `www.`, trailing slash, query string and fragment, and compares attack types without case or spacing. It is advisory: always verify manually.
 * **Auto-accept countdown** on reports waiting at Bounty Calculation.
 
-Reports can also be listed per status, including Not Valid and Completed.
+Reports can also be listed per status, including Not Valid and Completed. Each
+list is searchable and sortable, and links to the report page and the hunter's
+PDF.
+
+<figure><img src="../.gitbook/assets/v4-report-status-list.png" alt="The Completed report list with search, severity badges and a link to each report file"><figcaption><p>The Completed report list</p></figcaption></figure>
 
 {% hint style="info" %}
 Status changes and emails to hunters are disabled while the mailbox is not active.
@@ -27,7 +31,7 @@ See [Report Detail](report-detail.md) and [Move and Manage Reports](move-and-man
 
 A report page lists everything the hunter has sent, newest first:
 
-<figure><img src="../.gitbook/assets/v4-report-detail-submissions.png" alt="Report detail with an update and a hunter question"><figcaption><p>Report detail with an update and a hunter question</p></figcaption></figure>
+<figure><img src="../.gitbook/assets/v4-report-detail-submissions.png" alt="Report detail with two updates and a hunter question"><figcaption><p>Report detail with two updates and a hunter question</p></figcaption></figure>
 
 * **Updates.** Hunters may send **3 updates on their own initiative** per report. Updates you request with Request Amend are free and do not count. Updates are accepted until the report leaves Bounty Calculation; after that, hunters get an "updates closed" reply naming the current stage.
 * **Appeals.** 3 per report.
