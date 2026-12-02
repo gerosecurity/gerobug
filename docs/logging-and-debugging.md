@@ -66,7 +66,10 @@ page.
 | `No-reply emails, Ignoring Mail!` | No-reply sender |
 | `Self Email` / `Automated sender` / `Own-domain sender (loop guard)` | Mail-loop protection |
 | `EMAIL DELIVERY FAILED ...` | A bounce for an email Gerobug sent |
-| Messages about the 40 MiB, 25 MiB or 32 part limits | Oversized or over-complex message, refused before decoding |
+| `Email ID <n> refused before parsing: ...` | Message over the size, header, MIME part, nesting or text part limit, skipped before download |
+| `Could not read the BODYSTRUCTURE preflight ...` | The mail server's structure reply was unreadable; the message is parsed as before |
+| Messages about the 40 MiB, 25 MiB or 32 part limits | Oversized or over-complex message, refused while decoding |
+| `Mail body cut from <n> to 262144 characters` | Very long body, only the first 256K characters are read |
 | Blacklist messages | Sender rate-limited |
 
 A message that was already answered is skipped silently, and `ProcessedMail`

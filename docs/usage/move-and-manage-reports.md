@@ -13,6 +13,15 @@ Available actions depend on the status. Every status change, whether by button o
 
 All reasons and notes must be at least 10 characters and are included in the email to the hunter.
 
+The server enforces the same rules as the buttons: Mark as Invalid only in Need
+to Review and In Review, Move only from Need to Review through Fixing (Retest),
+and Delete only for Not Valid reports. A request outside these statuses is
+refused with a message and written to the server log as `BLOCKED <action> on
+REPORT <id>`. Bounty in Process and Completed are reached only through the
+hunter's decision and Complete, never by Move. To reopen a Not Valid report, a
+superuser uses
+[Override Report Fields](../troubleshooting.md#override-report-fields).
+
 ## Mark as Invalid
 
 Moves the report to Not Valid and emails the reason to the hunter. Optionally enter the **original Report ID** to mark it as a duplicate; the detail page then links to the original.

@@ -44,7 +44,9 @@ Gerobug is FREE and helps companies start and manage their own bug bounty progra
 * **Mail intake hardening.** Sender authentication from the mail server's
   verdict, report time from the mail server rather than the sender's `Date:`
   header, bounce handling that cannot blacklist a hunter, display-name
-  screening, message and MIME size limits, and an `ALLOWED_HOSTS` allowlist.
+  screening, message and MIME limits checked before a message is downloaded,
+  linear-time HTML stripping, and an `ALLOWED_HOSTS` allowlist. Report actions
+  follow their status rules on the server as well as on the page.
   See [Filter & Validation](filter-and-validation.md).
 
 <figure><img src=".gitbook/assets/v4-public-rules.png" alt="The public Rules and Guidelines page"><figcaption><p>The public Rules and Guidelines page</p></figcaption></figure>

@@ -35,8 +35,10 @@ scoring added the severity score alone.
 
 Two new fields support it: `report_score_awarded` on a report (the points that
 report currently contributes) and `hunter_hidden` on a bug hunter. Completed
-reports are back-filled with the points they awarded, so a later move out of
-Completed subtracts the right amount. If a score still looks wrong, correct it
+reports are back-filled once, together with the rescore, with the points they
+now contribute, so a later move out of Completed subtracts the right amount.
+Neither step runs again on later restarts, so manual corrections made after the
+upgrade are kept. If a score still looks wrong, correct it
 with **Recompute** in Settings > Troubleshooting > Hall of Fame.
 
 #### Host allowlist can return HTTP 400
@@ -83,6 +85,14 @@ by this option.
   Paste the bullet about sharing videos, archives and exploit code as links
   inside the PDF if you want it, and tell hunters about the message size limits.
 * **New report IDs are random hex.** Existing report IDs keep working.
+* **Report actions follow their status rules on the server.** Mark as Invalid,
+  Move and Delete are refused outside the statuses where the report page shows
+  them. Scripts or bookmarks that posted these actions at other statuses stop
+  working; reopen a Not Valid report with Override Report Fields instead.
+* **Mail is checked before it is downloaded.** The mail server must answer
+  `RFC822.SIZE` and `BODYSTRUCTURE`, which every standard IMAP server does. A
+  message over the limits in [Filter & Validation](filter-and-validation.md)
+  is skipped without a reply and logged.
 * `MY_SCORE` and `STATUS_OVERVIEW` from a sender with no reports changed from an
   authorization failure to a "No Reports Yet" reply.
 * A bounty decision still needs an explicit `AGREE_` or `APPEAL_`. A plain reply

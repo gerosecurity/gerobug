@@ -62,14 +62,26 @@ platform or company name. A name already used by another hunter gets a suffix.
 | Limit | Value |
 | --- | --- |
 | Raw inbound message | 40 MiB |
-| Cumulative MIME payload estimate | 25 MiB |
+| Message header | 64 KiB |
 | MIME parts per message | 32 |
+| MIME nesting depth | 8 levels |
+| One text part (plain or HTML) | 2 MiB |
+| Cumulative MIME payload estimate | 25 MiB |
 | One PDF attachment | 25 MB |
+| Body text read for commands | 256K characters |
 
-The IMAP size is checked before the full message is retrieved, but only when the
-server supplies valid size metadata; a message without it is skipped. The part
-and payload limits also apply while parsing a raw message, and a malformed
-transfer encoding cannot bypass the attachment-size preflight.
+Before a message is downloaded, Gerobug asks the mail server for its size, its
+MIME structure and the first 64 KiB of its header in one request. A message
+that breaks any limit above is skipped without a reply, because the sender has
+not been checked yet at that point and a reply could be aimed at someone else.
+A message whose size the server does not report is skipped too. If the server
+returns a structure Gerobug cannot read, the message is parsed as before and a
+warning is logged.
+
+The part and payload limits also apply while parsing a raw message, and a
+malformed transfer encoding cannot bypass the attachment-size preflight. A body
+longer than 256K characters is cut before the command fields are read, and HTML
+is stripped in linear time, so a crafted body cannot stall the mail worker.
 
 * Attachments must be valid PDFs. The file is checked in memory and is never written to disk if it is invalid.
 * Inline signature images, archives and text files are skipped while looking for the attachment, so the real PDF behind them is still found.

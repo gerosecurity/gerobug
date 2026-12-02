@@ -86,6 +86,10 @@ images, archives and text files are skipped while looking for the attachment, so
 the real PDF behind them is still found. Nothing is counted or stored until a
 submission has passed validation, so a rejected appeal does not burn an appeal.
 
+A message larger than 40 MiB, with more than 32 parts or a very long header is
+skipped with **no reply**. If you get no confirmation within a few minutes,
+send the report again as plain text with one PDF.
+
 ## Check One Report (Status Card)
 
 ```
