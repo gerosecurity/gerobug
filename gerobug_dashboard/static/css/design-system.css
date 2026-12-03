@@ -260,6 +260,7 @@ body.gds-shell { background: var(--color-surface-dark-bg); }
 /* Bootstrap's .text-muted is illegible on the dark shell — remap to the
    design system's muted text (AA on all dark surfaces) */
 .home-section .text-muted { color: var(--color-text-muted-dark) !important; }
+.home-section .form-text { color: var(--color-text-faint-dark); }
 
 /* Bootstrap contextual text colors — retint for AA on the dark surfaces
    (.text-dark especially is near-invisible on the dark shell) */
