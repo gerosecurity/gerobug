@@ -1,8 +1,9 @@
+from pathlib import Path
 from unittest import mock
 
 from django.contrib.auth.models import User
 from django.contrib.messages import get_messages
-from django.test import Client, TestCase
+from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 
 import dashboards.signals
@@ -200,3 +201,9 @@ class ShellBackgroundTests(SettingsActionFixture):
     def test_dashboard_body_carries_the_dark_shell_class(self):
         html = self.client.get(reverse("setting")).content.decode()
         self.assertIn('<body class="gds-shell">', html)
+
+
+class FormHelpContrastTests(SimpleTestCase):
+    def test_form_help_text_uses_the_faintest_readable_shell_colour(self):
+        css = (Path(__file__).resolve().parent.parent / "static" / "css" / "design-system.css").read_text(encoding="utf-8")
+        self.assertIn(".home-section .form-text { color: var(--color-text-faint-dark); }", css)
