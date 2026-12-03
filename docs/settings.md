@@ -63,9 +63,9 @@ Gerobug sends notifications to Slack and/or Telegram for:
 
 Webhook URLs are stored encrypted.
 
-To change a channel's webhook URL or service, use the **edit** button on its row. You no longer need to delete the channel and add it again. Each service can have one channel.
+To change a channel's webhook URL or service, use the **edit** button on its row. You no longer need to delete the channel and add it again. Each service can have one channel. The table and the edit dialog show the webhook URL masked, as the scheme, the host and the last four characters only, and leaving the URL field blank keeps the stored URL.
 
-<figure><img src=".gitbook/assets/v4-settings-edit-notification.png" alt="Edit Notification Channel dialog"><figcaption><p>Editing a notification channel</p></figcaption></figure>
+<figure><img src=".gitbook/assets/v4-settings-edit-notification.png" alt="Edit Notification Channel dialog with the masked webhook URL"><figcaption><p>Editing a notification channel: the URL is shown masked and a blank field keeps the current one</p></figcaption></figure>
 
 ### [Slack Webhook](https://api.slack.com/messaging/webhooks)
 
