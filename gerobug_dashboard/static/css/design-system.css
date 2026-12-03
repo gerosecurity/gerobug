@@ -196,6 +196,7 @@
    3. DASHBOARD SHELL (base.html — sidebar, topbar, canvas)
    -------------------------------------------------------------------------- */
 body { font-family: var(--font-primary); }
+body.gds-shell { background: var(--color-surface-dark-bg); }
 
 .sidebar {
   background: var(--color-surface-dark-raised);

@@ -163,3 +163,40 @@ class NewSettingsRoutesAuthorityTests(TestCase):
         for url in (reverse("resend_reset", kwargs={"public_id": reviewer.profile.public_id.hex}),
                     reverse("webhook_edit", kwargs={"service": "SLACK"})):
             self.assertEqual(client.post(url, {}).status_code, 403)
+
+
+class WebhookMaskingTests(SettingsActionFixture):
+    SECRET = "https://hooks.example.com/services/T000/B000/s3cretTokenValue9Z"
+
+    def setUp(self):
+        super().setUp()
+        Webhook.objects.create(webhook_service="SLACK", webhook_handle=self.SECRET)
+
+    def test_settings_page_never_renders_the_full_url(self):
+        html = self.client.get(reverse("setting")).content.decode()
+        self.assertNotIn("s3cretTokenValue", html)
+        self.assertNotIn("/services/T000/B000", html)
+        self.assertIn("https://hooks.example.com/\u2022\u2022\u2022\u2022ue9Z", html)
+
+    def test_blank_url_on_edit_keeps_the_stored_url(self):
+        response = self.client.post(reverse("webhook_edit", kwargs={"service": "SLACK"}),
+                                    {"webhook_service": "SLACK", "webhook_handle": ""})
+        self.assertRedirects(response, reverse("setting"), fetch_redirect_response=False)
+        self.assertEqual(Webhook.objects.get(webhook_service="SLACK").webhook_handle, self.SECRET)
+        self.assertIn("Notification Channel Updated Successfully", self.notes(response))
+
+    def test_a_new_url_still_replaces_the_stored_one(self):
+        self.client.post(reverse("webhook_edit", kwargs={"service": "SLACK"}),
+                         {"webhook_service": "SLACK", "webhook_handle": "https://hooks.example.com/new"})
+        self.assertEqual(Webhook.objects.get(webhook_service="SLACK").webhook_handle, "https://hooks.example.com/new")
+
+    def test_mask_of_short_and_empty_handles(self):
+        self.assertEqual(Webhook(webhook_handle="").masked_handle, "")
+        self.assertEqual(Webhook(webhook_handle="https://a.example/x").masked_handle, "https://a.example/\u2022\u2022\u2022\u2022")
+        self.assertEqual(Webhook(webhook_handle="not-a-url-value-here").masked_handle, "/\u2022\u2022\u2022\u2022here")
+
+
+class ShellBackgroundTests(SettingsActionFixture):
+    def test_dashboard_body_carries_the_dark_shell_class(self):
+        html = self.client.get(reverse("setting")).content.decode()
+        self.assertIn('<body class="gds-shell">', html)

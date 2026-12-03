@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from django.db import models
 from geromail.encrypted_fields import EncryptedTextField, EncryptedCharField
 
@@ -23,3 +25,15 @@ class Webhook(models.Model):
 
     def __str__(self):
         return self.webhook_service
+
+    @property
+    def masked_handle(self):
+        handle = self.webhook_handle or ''
+        if not handle:
+            return ''
+        parts = urlsplit(handle)
+        host = parts.hostname or ''
+        prefix = (parts.scheme + '://' + host) if parts.scheme and host else ''
+        secret = handle[len(prefix):]
+        tail = secret[-4:] if len(secret) >= 16 else ''
+        return prefix + '/••••' + tail
