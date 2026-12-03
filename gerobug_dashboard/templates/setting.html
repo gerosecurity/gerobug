@@ -546,7 +546,7 @@
                                           <td>{{ x.webhook_service }}</td>
                                           <td>
                                             <div style="max-width: 500px; overflow-wrap: anywhere;">
-                                                {{ x.webhook_handle }}
+                                                <code>{{ x.masked_handle }}</code>
                                             </div>
                                         </td>
                                           <td>
@@ -580,7 +580,8 @@
                                                     </p>
                                                     <p>
                                                         <label for="id_webhook_handle_{{ x.webhook_service }}">Webhook URL:</label>
-                                                        <input type="url" name="webhook_handle" value="{{ x.webhook_handle }}" style="width: 100%;" class="form-control" required id="id_webhook_handle_{{ x.webhook_service }}">
+                                                        <input type="url" name="webhook_handle" value="" placeholder="{{ x.masked_handle }}" style="width: 100%;" class="form-control" autocomplete="off" id="id_webhook_handle_{{ x.webhook_service }}">
+                                                        <small class="form-text">Leave blank to keep the current URL.</small>
                                                     </p>
                                                 </div>
                                                 <div class="modal-footer">

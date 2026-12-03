@@ -1378,15 +1378,18 @@ def WebhookEdit(request, service):
         return redirect('setting')
 
     if request.method == "POST":
-        form = WebhookForm(request.POST)
+        webhook = Webhook.objects.filter(webhook_service=service).first()
+        if webhook is None:
+            messages.error(request, "Notification channel not found.")
+            return redirect('setting')
+        data = request.POST.copy()
+        if not data.get('webhook_handle', '').strip():
+            data['webhook_handle'] = webhook.webhook_handle
+        form = WebhookForm(data)
         if not form.is_valid():
             messages.error(request, "Enter a valid webhook URL.")
             return redirect('setting')
         try:
-            webhook = Webhook.objects.filter(webhook_service=service).first()
-            if webhook is None:
-                messages.error(request, "Notification channel not found.")
-                return redirect('setting')
             new_service = form.cleaned_data.get('webhook_service')
             if new_service != service and Webhook.objects.filter(webhook_service=new_service).exists():
                 messages.error(request, "Another notification channel with this service already exists.")
