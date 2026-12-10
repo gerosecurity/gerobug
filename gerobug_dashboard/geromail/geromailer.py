@@ -14,7 +14,7 @@ from django.db import connection
 
 from . import gerocard
 from . import mail_templates
-from dashboards.models import ReportStatus, TroubleshootSettings
+from dashboards.models import BugReport, ReportStatus, TroubleshootSettings
 from gerobug.settings import MEDIA_ROOT, BASE_DIR
 from prerequisites.models import MailBox
 
@@ -163,6 +163,9 @@ def write_mail(code, payload, Destination, in_reply_to=None, references=None):
             else:
                 body = body.replace("~NOTE~", safe_html_format(payload[3]))     #REASON / NOTE
             body = body.replace("~SEVERITY~", html.escape(str(payload[4])))     #SEVERITY
+            if "~SEVERITY_STRING~" in body:                                     #SEVERITY VECTOR (702)
+                vector = BugReport.objects.filter(pk=payload[0]).values_list('report_severitystring', flat=True).first()
+                body = body.replace("~SEVERITY_STRING~", html.escape(vector or "-"))
             body = body.replace("~ACTIONS~", render_actions_for(code, payload[0]))
 
             # BUILD EMAIL MESSAGE (identity fixed above so retries are the same message)

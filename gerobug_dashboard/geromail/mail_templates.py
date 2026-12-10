@@ -402,7 +402,7 @@ subject_702 = "Bounty Decision: Report ~ID~"
 message_702 = _wrap(
     _HELLO
     + _para('We have completed the bounty calculation for Report ID <b>~ID~</b> ("~TITLE~").')
-    + _para("Determined Severity: <b>~SEVERITY~</b>")
+    + _para("Determined Severity: <b>~SEVERITY~</b><br>Severity String: <b>~SEVERITY_STRING~</b>")
     + _note("Assessment Notes:", NOTE)
     + _para("Please review this valuation and choose one of the following actions:")
     + _para("<b>Option 1: Accept the Bounty</b><br>"
