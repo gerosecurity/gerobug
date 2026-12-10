@@ -2158,6 +2158,34 @@ class ActionsPlaceholderTests(CardTestCase):
             self.assertNotIn("~NOTE~", text)
             self.assertNotIn("~ID~", text)
 
+    def test_702_shows_the_severity_string(self):
+        vector = "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N"
+        make_report(report_status=5, report_severitystring=vector)
+        MailBox.objects.all().update(password="secret")
+        closer = mock.patch.object(geromailer.connection, "close")
+        closer.start()
+        self.addCleanup(closer.stop)
+        sent = []
+
+        class Recorder:
+            def __init__(self, *a, **kw):
+                pass
+
+            def login(self, *a):
+                return None
+
+            def sendmail(self, sender, destination, text):
+                sent.append(text)
+
+            def close(self):
+                return None
+
+        with mock.patch.object(geromailer.smtplib, "SMTP_SSL", Recorder):
+            geromailer.write_mail(702, ["AB12CD34EF56", "Test finding", 5, "note", 7.5],
+                                  "hunter@example.com")
+        self.assertIn("Severity String: <b>" + vector + "</b>", sent[0])
+        self.assertNotIn("~SEVERITY_STRING~", sent[0])
+
     def test_actions_degrade_without_a_mailbox_address(self):
         MailBox.objects.all().update(email="")
         self.assertEqual(geromailer.render_actions_for(701, "AB12CD34EF56"), "")
