@@ -241,3 +241,64 @@ class AttachmentHeaderTests(TestCase):
     def test_the_source_carries_no_decomposition_header(self):
         self.assertNotIn('Content-Decomposition',
                          inspect.getsource(geromailer))
+
+
+class SeverityNotSetTests(TestCase):
+
+    def setUp(self):
+        closer = mock.patch.object(geromailer.connection, 'close')
+        closer.start()
+        self.addCleanup(closer.stop)
+        MailBox.objects.get_or_create(
+            mailbox_id=1,
+            defaults=dict(email='bounty@example.com', password='secret',
+                          mailbox_smtp='smtp.example.com', mailbox_smtp_port=465))
+
+    def _body(self, code, severity):
+        from dashboards.models import BugReport
+        BugReport.objects.get_or_create(
+            report_id='AB12CD34EF56',
+            defaults=dict(
+                report_datetime=timezone.now(),
+                hunter_email='hunter@example.com', report_reviewer='reviewer',
+                report_title='Test finding', report_endpoint='https://example.com/a',
+                report_attack='XSS', report_summary='summary',
+                report_severity=severity, report_severitytype='', report_status=5))
+        sent = []
+
+        class Recorder:
+            def __init__(self, *a, **kw):
+                pass
+
+            def login(self, *a):
+                return None
+
+            def sendmail(self, sender, destination, text):
+                sent.append(text)
+
+            def close(self):
+                return None
+
+        with mock.patch.object(geromailer.smtplib, 'SMTP_SSL', Recorder):
+            geromailer.write_mail(
+                code, ['AB12CD34EF56', 'Test finding', 5, 'note', severity],
+                'hunter@example.com')
+        self.assertTrue(sent)
+        text = sent[0].replace('=\r\n', '').replace('=\n', '').replace('=3D', '=')
+        return text
+
+    def test_severity_zero_reads_not_set(self):
+        for code in (702, 706):
+            with self.subTest(code=code):
+                body = self._body(code, 0)
+                self.assertIn('Determined Severity: <b>Not set</b>', body)
+                self.assertNotIn('0.0', body)
+
+    def test_a_real_severity_is_still_shown(self):
+        body = self._body(702, 7.5)
+        self.assertIn('Determined Severity: <b>7.5</b>', body)
+        self.assertNotIn('Not set', body)
+
+    def test_an_empty_severity_string_still_reads_a_dash(self):
+        body = self._body(702, 0)
+        self.assertIn('Severity String: <b>-</b>', body)
