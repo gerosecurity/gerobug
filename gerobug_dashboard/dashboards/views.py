@@ -114,6 +114,8 @@ class ReportDetails(LoginRequiredMixin,DetailView):
         context['report_file_exists'] = os.path.isfile(report_file)
 
         context['submissions'] = build_hunter_submissions(report)
+        context['severity_unset'] = geromailer.severity_is_unset(
+            report.report_severitystring, report.report_severity)
 
         # COMPANY NAME
         THEME = Personalization.objects.get(personalize_id=1)
@@ -405,7 +407,8 @@ def FormHandler(request, id, complete):
                     code = 704 #COMPLETE
                     logging.getLogger("Gerologger").info("REPORT "+str(id)+" STATUS UPDATED (COMPLETE) BY "+str(request.user.username))
                 
-                if code == 702 and not report.report_severity:
+                if code == 702 and geromailer.severity_is_unset(
+                        report.report_severitystring, report.report_severity):
                     messages.error(request, "Set the severity before sending the bounty calculation.")
                     return redirect(reverse('report_detail', kwargs={'pk': report.report_id}))
 

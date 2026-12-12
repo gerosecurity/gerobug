@@ -32,6 +32,15 @@ REPORT_ID_RE = re.compile(r"^[0-9A-Za-z]{12}$")
 
 PRE_RENDERED_CODES = {202, 208, 210}
 
+
+def severity_is_unset(vector, severity):
+    if str(vector or "").strip():
+        return False
+    try:
+        return float(severity) == 0
+    except (TypeError, ValueError):
+        return True
+
 ACTION_VERBS = {
     701: ("UPDATE",),
     702: ("AGREE", "APPEAL"),
@@ -162,15 +171,12 @@ def write_mail(code, payload, Destination, in_reply_to=None, references=None):
                 body = body.replace("~NOTE~", str(payload[3]))
             else:
                 body = body.replace("~NOTE~", safe_html_format(payload[3]))     #REASON / NOTE
+            vector = BugReport.objects.filter(pk=payload[0]).values_list('report_severitystring', flat=True).first()
             severity_text = str(payload[4])
-            try:
-                if float(payload[4]) == 0:
-                    severity_text = "Not set"
-            except (TypeError, ValueError):
-                pass
+            if severity_is_unset(vector, payload[4]):
+                severity_text = "Not set"
             body = body.replace("~SEVERITY~", html.escape(severity_text))       #SEVERITY
             if "~SEVERITY_STRING~" in body:                                     #SEVERITY VECTOR (702)
-                vector = BugReport.objects.filter(pk=payload[0]).values_list('report_severitystring', flat=True).first()
                 body = body.replace("~SEVERITY_STRING~", html.escape(vector or "-"))
             body = body.replace("~ACTIONS~", render_actions_for(code, payload[0]))
 
