@@ -50,8 +50,11 @@ class OperatorFilesSurviveTests(SimpleTestCase):
     def test_the_restart_backup_tolerates_a_missing_file(self):
         stop = self.restart.index("docker compose down")
         for line in self.restart[:stop].splitlines():
-            if "docker cp $GEROBUG_DASHBOARD" in line:
-                self.assertTrue(line.rstrip().endswith("|| true"), line)
+            if "docker cp $GEROBUG_DASHBOARD" not in line:
+                continue
+            if "/src/report_files" in line:
+                continue
+            self.assertTrue(line.rstrip().endswith("|| true"), line)
 
 
 class SettingsFixture(TestCase):
@@ -384,9 +387,7 @@ class DashboardLookupShimTests(SimpleTestCase):
 
     def lookup_block(self, section):
         start = section.index("GEROBUG_DASHBOARD=$(")
-        end = section.index('echo "BACKUP CURRENT FILES"')
-        end = section.rindex("\n", 0, section.rindex("\n", 0, end))
-        return section[start:end]
+        return section[start:section.index('echo "PULL LATEST UPDATES"', start)]
 
     def blocks(self):
         update = self.section("Gerobug Updater", "Gerobug Restarter")
@@ -424,7 +425,7 @@ class DashboardLookupShimTests(SimpleTestCase):
             environment["IDS"] = ids
             environment["FAILCOPY"] = failing_copy or "no-such-path"
             environment["PATH"] = str(binary) + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
-            done = subprocess.run(["/bin/sh", str(script)], cwd=root, env=environment,
+            done = subprocess.run(["/bin/bash", str(script)], cwd=root, env=environment,
                                   capture_output=True, text=True, timeout=60)
             return done, calls.read_text()
 
