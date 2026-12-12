@@ -1,12 +1,17 @@
 import ast
+import email
 import inspect
+import os
+import shutil
 import ssl
+import tempfile
 import time
 from unittest import mock
 
 from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
 
-from geromail import gerofilter, geroparser
+from geromail import gerofilter, geromailer, geroparser
 from prerequisites.models import MailBox
 
 
@@ -153,3 +158,86 @@ class ReservedDisplayNameTests(TestCase):
             geroparser.public_hunter_name('h@example.com', 'me').startswith('hunter-'))
         self.assertEqual(
             geroparser.public_hunter_name('h@example.com', 'Mehmet Demir'), 'Mehmet Demir')
+
+
+class AttachmentHeaderTests(TestCase):
+
+    def setUp(self):
+        closer = mock.patch.object(geromailer.connection, 'close')
+        closer.start()
+        self.addCleanup(closer.stop)
+
+    def _send(self, code, cert_bytes=None):
+        from dashboards.models import BugReport
+        report, _ = BugReport.objects.get_or_create(
+            report_id='AB12CD34EF56',
+            defaults=dict(
+                report_datetime=timezone.now(),
+                hunter_email='hunter@example.com', report_reviewer='reviewer',
+                report_title='Test finding', report_endpoint='https://example.com/a',
+                report_attack='XSS', report_summary='summary', report_severity=7.5,
+                report_severitytype='', report_status=6))
+        MailBox.objects.get_or_create(
+            mailbox_id=1,
+            defaults=dict(email='bounty@example.com', password='secret',
+                          mailbox_smtp='smtp.example.com', mailbox_smtp_port=465))
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        os.makedirs(os.path.join(media, report.report_id))
+        with open(os.path.join(media, report.report_id,
+                               report.report_id + '-C.jpg'), 'wb') as fp:
+            fp.write(cert_bytes or b'\xff\xd8\xff\xd9')
+        sent = []
+
+        class Recorder:
+            def __init__(self, *a, **kw):
+                pass
+
+            def login(self, *a):
+                return None
+
+            def sendmail(self, sender, destination, text):
+                sent.append(text)
+
+            def close(self):
+                return None
+
+        with mock.patch.object(geromailer, 'MEDIA_ROOT', media), \
+                mock.patch.object(geromailer.smtplib, 'SMTP_SSL', Recorder):
+            geromailer.write_mail(
+                code, [report.report_id, report.report_title, 6, 'note', 7.5],
+                'hunter@example.com')
+        self.assertTrue(sent)
+        return email.message_from_bytes(sent[0].encode('utf-8'))
+
+    def _parts(self, message):
+        return [part for part in message.walk()
+                if part.get_filename() is not None]
+
+    def test_certificate_is_sent_as_an_image(self):
+        message = self._send(704)
+        parts = self._parts(message)
+        self.assertEqual(len(parts), 1)
+        self.assertEqual(parts[0].get_content_type(), 'image/jpeg')
+        self.assertTrue(parts[0].get_filename().endswith('-C.jpg'))
+
+    def test_nda_is_sent_as_a_pdf(self):
+        message = self._send(703)
+        parts = self._parts(message)
+        self.assertEqual(len(parts), 1)
+        self.assertEqual(parts[0].get_content_type(), 'application/pdf')
+        self.assertTrue(parts[0].get_filename().endswith('.pdf'))
+
+    def test_no_invalid_decomposition_header_is_sent(self):
+        for code in (703, 704):
+            with self.subTest(code=code):
+                message = self._send(code)
+                for part in message.walk():
+                    self.assertIsNone(part.get('Content-Decomposition'))
+                    if part.get_filename() is not None:
+                        self.assertEqual(
+                            len(part.get_all('Content-Disposition') or []), 1)
+
+    def test_the_source_carries_no_decomposition_header(self):
+        self.assertNotIn('Content-Decomposition',
+                         inspect.getsource(geromailer))
