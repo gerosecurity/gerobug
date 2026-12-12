@@ -1,5 +1,7 @@
 #!/bin/bash
 
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+
 echo "
  ______     ______     ______     ______     ______     __  __     ______    
 /\  ___\   /\  ___\   /\  == \   /\  __ \   /\  == \   /\ \/\ \   /\  ___\   
@@ -131,7 +133,21 @@ case $ACTION in
         sed -i "s/{\$DOMAIN}/$GEROBUG_HOST/g" ./nginx/default.conf
 
         # CHECK DOCKET INSTALLATION
-        if [ -x "$(command -v docker)" ]; then
+        if command -v docker > /dev/null 2>&1 && docker compose version > /dev/null 2>&1; then
+            echo -e "\n================================"
+            echo "Docker is already installed, skipping Docker setup."
+            echo "================================"
+
+            if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
+                echo "The Docker service is not running, starting it..."
+                sudo systemctl enable --now docker
+                if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
+                    echo "Docker is installed but its service could not be started. Start Docker and run the installer again."
+                    exit 1
+                fi
+            fi
+
+        elif [ -x "$(command -v docker)" ]; then
             echo -e "\n================================"
             echo "UPDATING DOCKER"
             echo "================================"
@@ -150,9 +166,7 @@ case $ACTION in
             sudo apt-get update
             sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-            systemctl enable docker.service
-            systemctl stop docker
-            systemctl start docker
+            sudo systemctl enable --now docker
 
         else
             echo -e "\n================================"
@@ -173,9 +187,7 @@ case $ACTION in
             sudo apt-get update
             sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-            systemctl enable docker.service
-            systemctl stop docker
-            systemctl start docker
+            sudo systemctl enable --now docker
         fi
         
         # RUN CERTBOT
@@ -266,7 +278,21 @@ case $ACTION in
     sudo apt-get install -y ca-certificates curl python3 libmagic-dev
 
     # CHECK DOCKET INSTALLATION
-    if [ -x "$(command -v docker)" ]; then
+    if command -v docker > /dev/null 2>&1 && docker compose version > /dev/null 2>&1; then
+        echo -e "\n================================"
+        echo "Docker is already installed, skipping Docker setup."
+        echo "================================"
+
+        if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
+            echo "The Docker service is not running, starting it..."
+            sudo systemctl enable --now docker
+            if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
+                echo "Docker is installed but its service could not be started. Start Docker and run the installer again."
+                exit 1
+            fi
+        fi
+
+    elif [ -x "$(command -v docker)" ]; then
         echo -e "\n================================"
         echo "UPDATING DOCKER"
         echo "================================"
@@ -285,9 +311,7 @@ case $ACTION in
         sudo apt-get update
         sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-        systemctl enable docker.service
-        systemctl stop docker
-        systemctl start docker
+        sudo systemctl enable --now docker
 
     else
         echo -e "\n================================"
@@ -308,9 +332,7 @@ case $ACTION in
         sudo apt-get update
         sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-        systemctl enable docker.service
-        systemctl stop docker
-        systemctl start docker
+        sudo systemctl enable --now docker
     fi
 
 
@@ -378,6 +400,20 @@ case $ACTION in
     fi
     ANS=''
 
+    GEROBUG_DASHBOARD=$(docker compose ps -q dashboard)
+    if [[ $(echo "$GEROBUG_DASHBOARD" | grep -c .) -gt 1 ]]; then
+        echo "More than one dashboard container matched. Update stopped; nothing was changed."
+        exit 1
+    fi
+    if [[ $GEROBUG_DASHBOARD == "" ]]; then
+        echo "No running Gerobug container found, use INSTALL instead"
+        exit 1
+    fi
+    if ! docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard; then
+        echo "Could not copy the report files out of the running dashboard. Update stopped; nothing was changed."
+        exit 1
+    fi
+
     echo -e "\n=========================="
     echo "PULL LATEST UPDATES"
     echo "=========================="
@@ -388,18 +424,11 @@ case $ACTION in
     echo -e "\n=========================="
     echo "BACKUP CURRENT FILES"
     echo "=========================="
-    GEROBUG_DASHBOARD=$(docker container ls | grep -E '(_|-){1}dashboard' | awk '{print $1}')
-
-    if [[ $GEROBUG_DASHBOARD == "" ]]; then
-        echo "No running Gerobug container found, use INSTALL instead"
-        exit 1
-    fi
-
-    docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_web/static/
-    docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_dashboard/static/
-    docker cp $GEROBUG_DASHBOARD:/src/static/templates gerobug_dashboard/static/
-    docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard
-    docker cp $GEROBUG_DASHBOARD:/src/gerobug_host gerobug_dashboard
+    docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_web/static/ || true
+    docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_dashboard/static/ || true
+    docker cp $GEROBUG_DASHBOARD:/src/static/templates gerobug_dashboard/static/ || true
+    docker cp $GEROBUG_DASHBOARD:/src/gerobug_host gerobug_dashboard || true
+    docker cp $GEROBUG_DASHBOARD:/src/gerocert/cert_signature gerobug_dashboard/gerocert/ || true
 
     sleep 1
 
@@ -419,8 +448,8 @@ case $ACTION in
     echo -e "\n=========================="
     echo "UPDATING SAMPLE FILES"
     echo "=========================="
-    GEROBUG_DASHBOARD=$(docker container ls | grep -E '(_|-){1}dashboard' | awk '{print $1}')
-    GEROBUG_WEB=$(docker container ls | grep -E '(_|-){1}web' | awk '{print $1}')
+    GEROBUG_DASHBOARD=$(docker compose ps -q dashboard | head -1)
+    GEROBUG_WEB=$(docker compose ps -q web | head -1)
     docker cp gerobug_dashboard/static/sample $GEROBUG_DASHBOARD:/src/static/
     docker cp gerobug_web/static/sample $GEROBUG_WEB:/src/static/
 
@@ -448,6 +477,28 @@ case $ACTION in
         echo "Good bye, have a good day."
         exit 1
     fi
+    ANS=''
+
+    echo -e "\n=========================="
+    echo "BACKUP CURRENT FILES"
+    echo "=========================="
+    GEROBUG_DASHBOARD=$(docker compose ps -q dashboard)
+    if [[ $(echo "$GEROBUG_DASHBOARD" | grep -c .) -gt 1 ]]; then
+        echo "More than one dashboard container matched. Restart stopped; nothing was changed."
+        exit 1
+    fi
+    if [[ $GEROBUG_DASHBOARD == "" ]]; then
+        echo "No running Gerobug container found, nothing to copy out."
+    else
+        if ! docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard; then
+            echo "Could not copy the report files out of the running dashboard. Restart stopped; nothing was changed."
+            exit 1
+        fi
+        docker cp $GEROBUG_DASHBOARD:/src/gerobug_host gerobug_dashboard || true
+        docker cp $GEROBUG_DASHBOARD:/src/gerocert/cert_signature gerobug_dashboard/gerocert/ || true
+        echo "Your report files, host file and certificate signature are copied out of the running container."
+    fi
+    sleep 1
 
     echo -e "\n=========================="
     echo "STOPPING CURRENT PROCESS"
