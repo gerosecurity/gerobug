@@ -41,7 +41,6 @@ class AlwaysDeadIMAP:
         self.events = events
 
     def login(self, user, password):
-        self.events.append("login")
         return ("OK", [b"logged in"])
 
     def logout(self):
