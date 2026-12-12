@@ -126,3 +126,30 @@ class ImapPortTests(TestCase):
             if name != 'IMAP4_SSL':
                 continue
             self.assertGreaterEqual(len(node.args), 2, ast.dump(node))
+
+
+class ReservedDisplayNameTests(TestCase):
+
+    SCREENED = ('Security Team', 'Admin Support', 'System', 'Secur1ty Team',
+                'Support Desk', 'Sys Admin', 'System Notifications',
+                'Nullbyte', 'Rootkit Hunter')
+
+    KEPT = ('Alice Rivera', 'Bob Sec', 'Erin Audit', 'Carol H',
+            'Jane Researcher', 'Mehmet', 'Badminton Pro')
+
+    def test_names_containing_a_reserved_word_are_replaced(self):
+        for name in self.SCREENED:
+            with self.subTest(name=name):
+                self.assertTrue(
+                    geroparser.public_hunter_name('h@example.com', name).startswith('hunter-'))
+
+    def test_ordinary_names_are_kept(self):
+        for name in self.KEPT:
+            with self.subTest(name=name):
+                self.assertEqual(geroparser.public_hunter_name('h@example.com', name), name)
+
+    def test_short_reserved_words_only_match_exactly(self):
+        self.assertTrue(
+            geroparser.public_hunter_name('h@example.com', 'me').startswith('hunter-'))
+        self.assertEqual(
+            geroparser.public_hunter_name('h@example.com', 'Mehmet Demir'), 'Mehmet Demir')
