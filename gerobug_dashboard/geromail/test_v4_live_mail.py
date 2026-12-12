@@ -254,7 +254,7 @@ class SeverityNotSetTests(TestCase):
             defaults=dict(email='bounty@example.com', password='secret',
                           mailbox_smtp='smtp.example.com', mailbox_smtp_port=465))
 
-    def _body(self, code, severity):
+    def _body(self, code, severity, vector=''):
         from dashboards.models import BugReport
         BugReport.objects.get_or_create(
             report_id='AB12CD34EF56',
@@ -264,6 +264,8 @@ class SeverityNotSetTests(TestCase):
                 report_title='Test finding', report_endpoint='https://example.com/a',
                 report_attack='XSS', report_summary='summary',
                 report_severity=severity, report_severitytype='', report_status=5))
+        BugReport.objects.filter(report_id='AB12CD34EF56').update(
+            report_severity=severity, report_severitystring=vector)
         sent = []
 
         class Recorder:
@@ -287,21 +289,43 @@ class SeverityNotSetTests(TestCase):
         text = sent[0].replace('=\r\n', '').replace('=\n', '').replace('=3D', '=')
         return text
 
-    def test_severity_zero_reads_not_set(self):
+    ZERO_VECTOR = 'CVSS:3.1/AV:P/AC:H/PR:H/UI:R/S:U/C:N/I:N/A:N'
+
+    def test_no_vector_and_a_zero_score_reads_not_set(self):
         for code in (702, 706):
             with self.subTest(code=code):
                 body = self._body(code, 0.0)
                 self.assertIn('Determined Severity: <b>Not set</b>', body)
                 self.assertNotIn('0.0', body)
 
+    def test_a_blank_vector_and_a_zero_score_reads_not_set(self):
+        body = self._body(702, 0.0, vector='   ')
+        self.assertIn('Determined Severity: <b>Not set</b>', body)
+
+    def test_a_real_vector_scoring_zero_reads_zero(self):
+        body = self._body(702, 0.0, vector=self.ZERO_VECTOR)
+        self.assertIn('Determined Severity: <b>0.0</b>', body)
+        self.assertNotIn('Not set', body)
+
+    def test_a_real_vector_scoring_zero_shows_its_vector(self):
+        body = self._body(702, 0.0, vector=self.ZERO_VECTOR)
+        self.assertIn('Severity String: <b>' + self.ZERO_VECTOR + '</b>', body)
+
     def test_a_real_severity_is_still_shown(self):
-        body = self._body(702, 7.5)
+        body = self._body(702, 7.5, vector='CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N')
         self.assertIn('Determined Severity: <b>7.5</b>', body)
         self.assertNotIn('Not set', body)
 
     def test_an_empty_severity_string_still_reads_a_dash(self):
         body = self._body(702, 0.0)
         self.assertIn('Severity String: <b>-</b>', body)
+
+    def test_the_helper_states_the_rule(self):
+        self.assertTrue(geromailer.severity_is_unset('', 0))
+        self.assertTrue(geromailer.severity_is_unset('  ', '0.0'))
+        self.assertTrue(geromailer.severity_is_unset(None, None))
+        self.assertFalse(geromailer.severity_is_unset(self.ZERO_VECTOR, 0))
+        self.assertFalse(geromailer.severity_is_unset('', 7.5))
 
 
 class WithdrawWordingTests(SimpleTestCase):

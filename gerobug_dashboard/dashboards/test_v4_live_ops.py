@@ -254,6 +254,36 @@ class SendCalculationsNeedsSeverityTests(TestCase):
     def notes(self, response):
         return [str(m) for m in get_messages(response.wsgi_request)]
 
+    ZERO_VECTOR = "CVSS:3.1/AV:P/AC:H/PR:H/UI:R/S:U/C:N/I:N/A:N"
+
+    def set_severity(self, severity, vector):
+        BugReport.objects.filter(report_id=self.report.report_id).update(
+            report_severity=severity, report_severitystring=vector)
+        self.report.refresh_from_db()
+
+    def test_a_real_vector_scoring_zero_still_sends(self):
+        self.set_severity(0, self.ZERO_VECTOR)
+        response, _, thread = self.send()
+        self.assertNotIn(self.MESSAGE, self.notes(response))
+        thread.assert_called_once()
+
+    def test_a_blank_vector_and_a_zero_score_is_refused(self):
+        self.set_severity(0, "   ")
+        response, action, thread = self.send()
+        self.assertIn(self.MESSAGE, self.notes(response))
+        action.assert_not_called()
+        thread.assert_not_called()
+
+    def test_the_page_does_not_explain_the_rule_for_a_real_zero_vector(self):
+        self.set_severity(0, self.ZERO_VECTOR)
+        html = self.client.get(reverse("report_detail", kwargs={"pk": self.report.report_id})).content.decode()
+        self.assertNotIn(self.MESSAGE, html)
+
+    def test_the_page_explains_the_rule_for_a_blank_vector(self):
+        self.set_severity(0, "   ")
+        html = self.client.get(reverse("report_detail", kwargs={"pk": self.report.report_id})).content.decode()
+        self.assertIn(self.MESSAGE, html)
+
     def test_severity_zero_is_refused_and_sends_nothing(self):
         response, action, thread = self.send()
         self.assertRedirects(response,
@@ -266,8 +296,7 @@ class SendCalculationsNeedsSeverityTests(TestCase):
         self.assertEqual(self.report.report_status, 5)
 
     def test_a_set_severity_still_sends(self):
-        self.report.report_severity = 7.5
-        self.report.save()
+        self.set_severity(7.5, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N")
         response, _, thread = self.send()
         self.assertNotIn(self.MESSAGE, self.notes(response))
         thread.assert_called_once()
@@ -277,8 +306,7 @@ class SendCalculationsNeedsSeverityTests(TestCase):
         self.assertIn(self.MESSAGE, html)
 
     def test_the_report_page_does_not_explain_the_rule_once_a_severity_is_set(self):
-        self.report.report_severity = 7.5
-        self.report.save()
+        self.set_severity(7.5, "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:N")
         html = self.client.get(reverse("report_detail", kwargs={"pk": self.report.report_id})).content.decode()
         self.assertNotIn(self.MESSAGE, html)
 
