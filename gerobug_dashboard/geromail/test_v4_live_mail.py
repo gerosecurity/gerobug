@@ -290,7 +290,7 @@ class SeverityNotSetTests(TestCase):
     def test_severity_zero_reads_not_set(self):
         for code in (702, 706):
             with self.subTest(code=code):
-                body = self._body(code, 0)
+                body = self._body(code, 0.0)
                 self.assertIn('Determined Severity: <b>Not set</b>', body)
                 self.assertNotIn('0.0', body)
 
@@ -300,5 +300,5 @@ class SeverityNotSetTests(TestCase):
         self.assertNotIn('Not set', body)
 
     def test_an_empty_severity_string_still_reads_a_dash(self):
-        body = self._body(702, 0)
+        body = self._body(702, 0.0)
         self.assertIn('Severity String: <b>-</b>', body)

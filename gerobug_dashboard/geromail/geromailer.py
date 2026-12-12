@@ -162,7 +162,13 @@ def write_mail(code, payload, Destination, in_reply_to=None, references=None):
                 body = body.replace("~NOTE~", str(payload[3]))
             else:
                 body = body.replace("~NOTE~", safe_html_format(payload[3]))     #REASON / NOTE
-            body = body.replace("~SEVERITY~", html.escape(str(payload[4])))     #SEVERITY
+            severity_text = str(payload[4])
+            try:
+                if float(payload[4]) == 0:
+                    severity_text = "Not set"
+            except (TypeError, ValueError):
+                pass
+            body = body.replace("~SEVERITY~", html.escape(severity_text))       #SEVERITY
             if "~SEVERITY_STRING~" in body:                                     #SEVERITY VECTOR (702)
                 vector = BugReport.objects.filter(pk=payload[0]).values_list('report_severitystring', flat=True).first()
                 body = body.replace("~SEVERITY_STRING~", html.escape(vector or "-"))
