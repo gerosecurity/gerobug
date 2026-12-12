@@ -683,6 +683,17 @@ def rm_html_tags(text):
     text = text.replace('&nbsp;', '')
     text = _strip_tag_runs(text, '<br', '\n')
     text = _strip_tag_runs(text, '<div', '\n')
+    text = _strip_tag_runs(text, '</p', '\n')
+    text = _strip_tag_runs(text, '</li', '\n')
+    text = _strip_tag_runs(text, '</tr', '\n')
+    text = _strip_tag_runs(text, '</h1', '\n')
+    text = _strip_tag_runs(text, '</h2', '\n')
+    text = _strip_tag_runs(text, '</h3', '\n')
+    text = _strip_tag_runs(text, '</h4', '\n')
+    text = _strip_tag_runs(text, '</h5', '\n')
+    text = _strip_tag_runs(text, '</h6', '\n')
+    text = _strip_tag_runs(text, '</blockquote', '\n')
+    text = _strip_tag_runs(text, '</table', '\n')
     text = _strip_tag_runs(text, '<', '')
 
     return text
