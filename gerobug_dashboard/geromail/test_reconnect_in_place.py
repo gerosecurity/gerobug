@@ -36,6 +36,23 @@ class FakeIMAP:
         return ("OK", [b"1"])
 
 
+class BrokenLogoutIMAP:
+    def __init__(self, shutdown_raises=False):
+        self.shutdown_raises = shutdown_raises
+        self.shutdown_called = False
+
+    def logout(self):
+        raise imaplib.IMAP4.abort("socket error: EOF")
+
+    def shutdown(self):
+        self.shutdown_called = True
+        if self.shutdown_raises:
+            raise OSError("already closed")
+
+    def login(self, user, password):
+        return ("OK", [b"ok"])
+
+
 class AlwaysDeadIMAP:
     def __init__(self, events):
         self.events = events
@@ -331,3 +348,40 @@ class BoundedRenewalTests(TestCase):
         self.assertEqual(slept, [30, 30, 30, 30, 30])
         self.assertNotIn(self.GIVE_UP,
                          [str(call.args[0]) for call in logger.warning.call_args_list])
+class RenewalSocketTests(TestCase):
+    def setUp(self):
+        MailBox.objects.create(mailbox_id=1, email="bounty@example.com",
+                               password="secret", mailbox_imap="mail.example.com",
+                               mailbox_imap_port=3993, mailbox_status=1)
+        self.mailbox = MailBox.objects.get(mailbox_id=1)
+        self.saved = (geroparser.EMAIL, geroparser.PWD)
+        geroparser.EMAIL = "bounty@example.com"
+        geroparser.PWD = "secret"
+        self.addCleanup(self._reset)
+
+    def _reset(self):
+        (geroparser.EMAIL, geroparser.PWD) = self.saved
+
+    def test_a_failing_logout_shuts_the_socket_down(self):
+        dead = BrokenLogoutIMAP()
+        fresh = FakeIMAP({"logins": [], "logouts": 0})
+        with mock.patch.object(geroparser, "_connect", return_value=fresh):
+            self.assertIs(geroparser._renew_session(dead, self.mailbox), fresh)
+        self.assertTrue(dead.shutdown_called)
+
+    def test_a_failing_shutdown_is_swallowed(self):
+        dead = BrokenLogoutIMAP(shutdown_raises=True)
+        fresh = FakeIMAP({"logins": [], "logouts": 0})
+        with mock.patch.object(geroparser, "_connect", return_value=fresh):
+            self.assertIs(geroparser._renew_session(dead, self.mailbox), fresh)
+        self.assertTrue(dead.shutdown_called)
+
+    def test_a_clean_logout_does_not_shut_the_socket_down(self):
+        old = FakeIMAP({"logins": [], "logouts": 0})
+        old.shutdown_called = False
+        old.shutdown = lambda: setattr(old, "shutdown_called", True)
+        fresh = FakeIMAP({"logins": [], "logouts": 0})
+        with mock.patch.object(geroparser, "_connect", return_value=fresh):
+            geroparser._renew_session(old, self.mailbox)
+        self.assertTrue(old.logged_out)
+        self.assertFalse(old.shutdown_called)
