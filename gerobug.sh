@@ -388,7 +388,7 @@ case $ACTION in
     echo -e "\n=========================="
     echo "PULL LATEST UPDATES"
     echo "=========================="
-    GEROBUG_COPIED=(gerobug_web/static/logo.png gerobug_dashboard/static/logo.png gerobug_dashboard/static/templates gerobug_dashboard/gerobug_host)
+    GEROBUG_COPIED=(gerobug_web/static/logo.png gerobug_dashboard/static/logo.png gerobug_dashboard/static/templates gerobug_dashboard/gerobug_host gerobug_dashboard/gerocert/cert_signature)
     GEROBUG_EXCLUDES=()
     for f in "${GEROBUG_COPIED[@]}"; do
         GEROBUG_EXCLUDES+=(":(exclude)$f")
@@ -438,6 +438,7 @@ case $ACTION in
     docker cp $GEROBUG_DASHBOARD:/src/static/templates gerobug_dashboard/static/
     docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard
     docker cp $GEROBUG_DASHBOARD:/src/gerobug_host gerobug_dashboard
+    docker cp $GEROBUG_DASHBOARD:/src/gerocert/cert_signature gerobug_dashboard/gerocert/
 
     sleep 1
 
@@ -486,6 +487,23 @@ case $ACTION in
         echo "Good bye, have a good day."
         exit 1
     fi
+
+    echo -e "\n=========================="
+    echo "BACKUP CURRENT FILES"
+    echo "=========================="
+    GEROBUG_DASHBOARD=$(docker container ls | grep -E '(_|-){1}dashboard' | awk '{print $1}')
+    if [[ $GEROBUG_DASHBOARD == "" ]]; then
+        echo "No running Gerobug container found, nothing to copy out."
+    else
+        docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_web/static/ || true
+        docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_dashboard/static/ || true
+        docker cp $GEROBUG_DASHBOARD:/src/static/templates gerobug_dashboard/static/ || true
+        docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard || true
+        docker cp $GEROBUG_DASHBOARD:/src/gerobug_host gerobug_dashboard || true
+        docker cp $GEROBUG_DASHBOARD:/src/gerocert/cert_signature gerobug_dashboard/gerocert/ || true
+        echo "Your logo, templates, report files, host file and certificate signature are copied out of the running container."
+    fi
+    sleep 1
 
     echo -e "\n=========================="
     echo "STOPPING CURRENT PROCESS"
