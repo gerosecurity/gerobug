@@ -11,7 +11,7 @@ from unittest import mock
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 
-from geromail import gerofilter, geromailer, geroparser
+from geromail import gerofilter, geromailer, geroparser, mail_templates
 from prerequisites.models import MailBox
 
 
@@ -302,3 +302,22 @@ class SeverityNotSetTests(TestCase):
     def test_an_empty_severity_string_still_reads_a_dash(self):
         body = self._body(702, 0.0)
         self.assertIn('Severity String: <b>-</b>', body)
+
+
+class WithdrawWordingTests(SimpleTestCase):
+
+    def test_212_subject_invites_no_reply(self):
+        self.assertEqual(mail_templates.subjectlist[212], 'Report Withdrawn: ~ID~')
+        self.assertNotIn('COMMENT_', mail_templates.subjectlist[212])
+
+    def test_212_body_points_at_the_program_team(self):
+        body = mail_templates.messagelist[212]
+        self.assertNotIn('COMMENT_', body)
+        self.assertNotIn('reply to this email', body.lower())
+        self.assertIn('new SUBMIT', body)
+        self.assertIn('Rules page', body)
+        self.assertEqual(body.count('SUBMIT'), 1)
+
+    def test_412_keeps_its_comment_subject(self):
+        self.assertEqual(mail_templates.subjectlist[412],
+                         'COMMENT_~ID~ | Withdrawal Not Possible: ~ID~')
