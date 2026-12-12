@@ -1418,7 +1418,10 @@ def _renew_session(mail, mailbox):
         try:
             mail.logout()
         except Exception:
-            pass
+            try:
+                mail.shutdown()
+            except Exception:
+                pass
     renewed = _connect(mailbox)
     renewed.login(EMAIL, PWD)
     logging.getLogger("Gerologger").info("IMAP session renewed.")
