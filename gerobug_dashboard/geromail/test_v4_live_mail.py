@@ -1,8 +1,13 @@
+import ast
+import inspect
+import ssl
 import time
+from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
 from geromail import gerofilter, geroparser
+from prerequisites.models import MailBox
 
 
 GMAIL_RICH_TEXT = (
@@ -85,3 +90,39 @@ class HtmlOnlyBodyTests(SimpleTestCase):
         geroparser.rm_html_tags(payload)
         elapsed = time.process_time() - started
         self.assertLess(elapsed, 1.0, '{0:.3f}s'.format(elapsed))
+
+
+class ImapPortTests(TestCase):
+
+    def _connect_with(self, port):
+        mailbox = MailBox.objects.create(mailbox_id=1, email='bounty@example.com',
+                                         mailbox_imap='mail.example.com',
+                                         mailbox_imap_port=port)
+        with mock.patch.object(geroparser.imaplib, 'IMAP4_SSL') as connect:
+            geroparser._connect(mailbox)
+        return connect
+
+    def test_configured_port_is_used(self):
+        connect = self._connect_with(3993)
+        self.assertEqual(connect.call_args.args, ('mail.example.com', 3993))
+        self.assertEqual(connect.call_args.kwargs['timeout'], 30)
+        context = connect.call_args.kwargs['ssl_context']
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
+
+    def test_missing_port_falls_back_to_993(self):
+        self.assertEqual(self._connect_with(0).call_args.args,
+                         ('mail.example.com', 993))
+
+    def test_the_worker_connect_path_uses_the_helper(self):
+        self.assertIn('_connect(mailbox)', inspect.getsource(geroparser.run))
+
+    def test_no_imap_connection_omits_the_port(self):
+        source = inspect.getsource(geroparser)
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, ast.Call):
+                continue
+            name = getattr(node.func, 'attr', None)
+            if name != 'IMAP4_SSL':
+                continue
+            self.assertGreaterEqual(len(node.args), 2, ast.dump(node))
