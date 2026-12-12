@@ -76,6 +76,9 @@
 - A rejected logo, signature or template upload now shows why.
 - A refused Kanban move explains the status rule even when the mailbox is not
   connected.
+- Install no longer reinstalls or restarts Docker when it is already installed.
+- The mail worker renews an expired IMAP session in place instead of briefly
+  marking the mailbox not ready.
 
 ### Security
 
