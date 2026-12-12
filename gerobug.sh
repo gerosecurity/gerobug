@@ -136,6 +136,15 @@ case $ACTION in
             echo "Docker is already installed, skipping Docker setup."
             echo "================================"
 
+            if ! sudo docker info > /dev/null 2>&1; then
+                echo "The Docker service is not running, starting it..."
+                sudo systemctl enable --now docker
+                if ! sudo docker info > /dev/null 2>&1; then
+                    echo "Docker is installed but its service could not be started. Start Docker and run the installer again."
+                    exit 1
+                fi
+            fi
+
         elif [ -x "$(command -v docker)" ]; then
             echo -e "\n================================"
             echo "UPDATING DOCKER"
@@ -155,7 +164,7 @@ case $ACTION in
             sudo apt-get update
             sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-            systemctl enable --now docker
+            sudo systemctl enable --now docker
 
         else
             echo -e "\n================================"
@@ -176,7 +185,7 @@ case $ACTION in
             sudo apt-get update
             sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-            systemctl enable --now docker
+            sudo systemctl enable --now docker
         fi
         
         # RUN CERTBOT
@@ -272,6 +281,15 @@ case $ACTION in
         echo "Docker is already installed, skipping Docker setup."
         echo "================================"
 
+        if ! sudo docker info > /dev/null 2>&1; then
+            echo "The Docker service is not running, starting it..."
+            sudo systemctl enable --now docker
+            if ! sudo docker info > /dev/null 2>&1; then
+                echo "Docker is installed but its service could not be started. Start Docker and run the installer again."
+                exit 1
+            fi
+        fi
+
     elif [ -x "$(command -v docker)" ]; then
         echo -e "\n================================"
         echo "UPDATING DOCKER"
@@ -291,7 +309,7 @@ case $ACTION in
         sudo apt-get update
         sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-        systemctl enable --now docker
+        sudo systemctl enable --now docker
 
     else
         echo -e "\n================================"
@@ -312,7 +330,7 @@ case $ACTION in
         sudo apt-get update
         sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
 
-        systemctl enable --now docker
+        sudo systemctl enable --now docker
     fi
 
 
