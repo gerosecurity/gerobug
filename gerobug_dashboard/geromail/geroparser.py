@@ -409,6 +409,12 @@ def sweep_processed_mail():
     return deleted
 
 
+def _connect(mailbox):
+    server = normalize('NFKC', str(mailbox.mailbox_imap))
+    port = mailbox.mailbox_imap_port or 993
+    return imaplib.IMAP4_SSL(server, port, ssl_context=_get_ssl_context(), timeout=30)
+
+
 def _sanitize_imap_string(value):
     if not value:
         return ''
@@ -442,11 +448,22 @@ def _brand_skeletons():
     return brands
 
 
+def _reserved_hit(skeleton, reserved):
+    candidates = {skeleton, skeleton.replace('l', 'i')}
+    for word in reserved:
+        if len(word) >= 4:
+            if any(word in candidate for candidate in candidates):
+                return True
+        elif word in candidates:
+            return True
+    return False
+
+
 def public_hunter_name(email, name):
     name = (name or "").strip()[:30]
     skeleton = _name_skeleton(name)
     reserved = _reserved_skeletons()
-    if len(skeleton) < 3 or skeleton in reserved or any(b in skeleton for b in _brand_skeletons()):
+    if len(skeleton) < 3 or _reserved_hit(skeleton, reserved) or any(b in skeleton for b in _brand_skeletons()):
         name = "hunter-" + hashlib.sha256(email.lower().encode()).hexdigest()[:6]
         skeleton = _name_skeleton(name)
     taken = any(_name_skeleton(n) == skeleton for n in
@@ -683,6 +700,17 @@ def rm_html_tags(text):
     text = text.replace('&nbsp;', '')
     text = _strip_tag_runs(text, '<br', '\n')
     text = _strip_tag_runs(text, '<div', '\n')
+    text = _strip_tag_runs(text, '</p', '\n')
+    text = _strip_tag_runs(text, '</li', '\n')
+    text = _strip_tag_runs(text, '</tr', '\n')
+    text = _strip_tag_runs(text, '</h1', '\n')
+    text = _strip_tag_runs(text, '</h2', '\n')
+    text = _strip_tag_runs(text, '</h3', '\n')
+    text = _strip_tag_runs(text, '</h4', '\n')
+    text = _strip_tag_runs(text, '</h5', '\n')
+    text = _strip_tag_runs(text, '</h6', '\n')
+    text = _strip_tag_runs(text, '</blockquote', '\n')
+    text = _strip_tag_runs(text, '</table', '\n')
     text = _strip_tag_runs(text, '<', '')
 
     return text
@@ -1409,7 +1437,7 @@ def run():
         IMAP_SERVER = mailbox.mailbox_imap
         IMAP_PORT   = mailbox.mailbox_imap_port
 
-        mail = imaplib.IMAP4_SSL(IMAP_SERVER, ssl_context=_get_ssl_context(), timeout=30)
+        mail = _connect(mailbox)
         mail.login(EMAIL, PWD)
         MAILBOX_READY = True
         logging.getLogger("Gerologger").info("Geroparser connected to mailbox.")
@@ -1575,7 +1603,7 @@ def recover_loss_file(id, type, when=None):
 
     try:
         # LOGIN TO IMAP / MAIL SERVER
-        mail = imaplib.IMAP4_SSL(IMAP_SERVER, IMAP_PORT, ssl_context=_get_ssl_context(), timeout=30)
+        mail = _connect(mailbox)
         mail.login(EMAIL,PWD)
 
         # READ DATA FROM INBOX
