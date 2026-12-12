@@ -135,12 +135,15 @@ class ImapPortTests(TestCase):
 
 class ReservedDisplayNameTests(TestCase):
 
-    SCREENED = ('Security Team', 'Admin Support', 'System', 'Secur1ty Team',
-                'Support Desk', 'Sys Admin', 'System Notifications',
-                'Nullbyte', 'Rootkit Hunter', 'Badminton Pro')
+    SCREENED = ('Security Team', 'Admin Support', 'Sys Admin', 'System',
+                'Secur1ty Team', 'Support Desk', 'System Notifications',
+                'root', 'Root Access', 'Null')
 
     KEPT = ('Alice Rivera', 'Bob Sec', 'Erin Audit', 'Carol H',
-            'Jane Researcher', 'Mehmet')
+            'Jane Researcher', 'Mehmet',
+            'Padmini Rao', 'Dewi Padmini', 'Badminton Pro',
+            'Rooth Simbolon', 'Tom Roote', 'Nulla Rossi',
+            'Nadia Nullman', 'Rootkit Hunter', 'Nullbyte')
 
     def test_names_containing_a_reserved_word_are_replaced(self):
         for name in self.SCREENED:
@@ -158,6 +161,35 @@ class ReservedDisplayNameTests(TestCase):
             geroparser.public_hunter_name('h@example.com', 'me').startswith('hunter-'))
         self.assertEqual(
             geroparser.public_hunter_name('h@example.com', 'Mehmet Demir'), 'Mehmet Demir')
+
+    def test_a_four_or_five_letter_reserved_word_needs_a_whole_word(self):
+        for name in ('admin', 'Admin Rao', 'the root', 'Null Pointer'):
+            with self.subTest(name=name):
+                self.assertTrue(
+                    geroparser.public_hunter_name('h@example.com', name).startswith('hunter-'))
+        for name in ('Padmini Rao', 'Rooth Simbolon', 'Nulla Rossi', 'Administrating Co'):
+            with self.subTest(name=name):
+                self.assertEqual(
+                    geroparser.public_hunter_name('h@example.com', name), name)
+
+    def test_the_look_alike_variant_also_screens_a_whole_word(self):
+        self.assertTrue(
+            geroparser.public_hunter_name('h@example.com', 'adm1n').startswith('hunter-'))
+        self.assertEqual(
+            geroparser.public_hunter_name('h@example.com', 'Padm1ni Rao'), 'Padm1ni Rao')
+
+    def test_a_long_reserved_word_still_matches_a_substring(self):
+        for name in ('Secur1ty Team', 'MySecurityCo', 'Administrator Jane',
+                     'TheSupportGuy', 'Systems Of Things'):
+            with self.subTest(name=name):
+                self.assertTrue(
+                    geroparser.public_hunter_name('h@example.com', name).startswith('hunter-'))
+
+    def test_words_are_split_on_anything_that_is_not_a_letter_or_digit(self):
+        for name in ('ops.admin', 'root_user', 'team-null'):
+            with self.subTest(name=name):
+                self.assertTrue(
+                    geroparser.public_hunter_name('h@example.com', name).startswith('hunter-'))
 
 
 class AttachmentHeaderTests(TestCase):
