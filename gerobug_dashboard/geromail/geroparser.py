@@ -409,6 +409,12 @@ def sweep_processed_mail():
     return deleted
 
 
+def _connect(mailbox):
+    server = normalize('NFKC', str(mailbox.mailbox_imap))
+    port = mailbox.mailbox_imap_port or 993
+    return imaplib.IMAP4_SSL(server, port, ssl_context=_get_ssl_context(), timeout=30)
+
+
 def _sanitize_imap_string(value):
     if not value:
         return ''
@@ -1420,7 +1426,7 @@ def run():
         IMAP_SERVER = mailbox.mailbox_imap
         IMAP_PORT   = mailbox.mailbox_imap_port
 
-        mail = imaplib.IMAP4_SSL(IMAP_SERVER, ssl_context=_get_ssl_context(), timeout=30)
+        mail = _connect(mailbox)
         mail.login(EMAIL, PWD)
         MAILBOX_READY = True
         logging.getLogger("Gerologger").info("Geroparser connected to mailbox.")
@@ -1586,7 +1592,7 @@ def recover_loss_file(id, type, when=None):
 
     try:
         # LOGIN TO IMAP / MAIL SERVER
-        mail = imaplib.IMAP4_SSL(IMAP_SERVER, IMAP_PORT, ssl_context=_get_ssl_context(), timeout=30)
+        mail = _connect(mailbox)
         mail.login(EMAIL,PWD)
 
         # READ DATA FROM INBOX
