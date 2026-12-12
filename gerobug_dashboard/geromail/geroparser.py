@@ -1412,6 +1412,18 @@ def check_auto_agree():
             logging.getLogger("Gerologger").error(
                 f"Auto-agree check failed for {candidate.report_id}: {e}")
 
+def _renew_session(mail, mailbox):
+    if mail:
+        try:
+            mail.logout()
+        except Exception:
+            pass
+    renewed = _connect(mailbox)
+    renewed.login(EMAIL, PWD)
+    logging.getLogger("Gerologger").info("IMAP session renewed.")
+    return renewed
+
+
 # RUN GEROMAIL MODULES
 def run():
     global EMAIL, PWD, MAILBOX_READY, PARSER_RUNNING, IMAP_SERVER, IMAP_PORT
@@ -1463,8 +1475,13 @@ def run():
                 return
 
             if not check_connection_alive(mail):
-                logging.getLogger("Gerologger").info("Connection health check failed, reconnecting...")
-                return
+                logging.getLogger("Gerologger").info("Connection health check failed, renewing session...")
+                try:
+                    mail = _renew_session(mail, mailbox)
+                except Exception as e:
+                    logging.getLogger("Gerologger").info(f"IMAP session renewal failed, reconnecting: {e}")
+                    return
+                continue
 
             try:
                 for folder in folders_to_scan:
@@ -1472,8 +1489,13 @@ def run():
                         continue
                     read_mail(mail, folder)
             except (imaplib.IMAP4.abort, OSError) as e:
-                logging.getLogger("Gerologger").info(f"IMAP connection lost during poll, reconnecting: {e}")
-                return
+                logging.getLogger("Gerologger").info(f"IMAP connection lost during poll, renewing session: {e}")
+                try:
+                    mail = _renew_session(mail, mailbox)
+                except Exception as renew_error:
+                    logging.getLogger("Gerologger").info(f"IMAP session renewal failed, reconnecting: {renew_error}")
+                    return
+                continue
 
             check_auto_agree()
 

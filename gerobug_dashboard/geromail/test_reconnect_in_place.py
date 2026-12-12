@@ -43,11 +43,15 @@ class ReconnectInPlaceTests(TestCase):
                                mailbox_imap_port=3993, mailbox_status=1)
         geroparser.PARSER_RUNNING = False
         geroparser.MAILBOX_READY = False
+        self.saved = (geroparser.EMAIL, geroparser.PWD,
+                      geroparser.IMAP_SERVER, geroparser.IMAP_PORT)
         self.addCleanup(self._reset)
 
     def _reset(self):
         geroparser.PARSER_RUNNING = False
         geroparser.MAILBOX_READY = False
+        (geroparser.EMAIL, geroparser.PWD,
+         geroparser.IMAP_SERVER, geroparser.IMAP_PORT) = self.saved
 
     def _drive(self, connections, sleeps=1):
         recorder = {"logins": [], "logouts": 0, "ready_during_sleep": [], "polls": []}
