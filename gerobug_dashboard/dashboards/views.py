@@ -620,6 +620,16 @@ def send_password_reset_link(request, user):
     return geromailer.write_mail_raw(subject, body, user.email)
 
 
+def _refuse_upload(request, form):
+    for _field, _errors in form.errors.items():
+        for _err in _errors:
+            logging.getLogger("Gerologger").error("Upload refused: " + str(_err))
+            messages.error(request, _err)
+            return redirect('setting')
+    messages.error(request, "The uploaded file was refused.")
+    return redirect('setting')
+
+
 @login_required
 @user_passes_test(lambda u: u.is_superuser)
 def AdminSetting(request):
@@ -783,6 +793,8 @@ def AdminSetting(request):
             return redirect("setting")
         
         templatereport = TemplateReportForm(request.POST, request.FILES)
+        if 'template_report' in request.FILES and not templatereport.is_valid():
+            return _refuse_upload(request, templatereport)
         if templatereport.is_valid():
             template_file = request.FILES['template_report']
             path = os.path.join(BASE_DIR, "static/templates", "Template_Report.docx")
@@ -796,6 +808,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         templatenda = TemplateNDAForm(request.POST, request.FILES)
+        if 'template_nda' in request.FILES and not templatenda.is_valid():
+            return _refuse_upload(request, templatenda)
         if templatenda.is_valid():
             template_file = request.FILES['template_nda']
             path = os.path.join(BASE_DIR, "static/templates", "Template_NDA.pdf")
@@ -809,6 +823,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         templatecert = TemplateCertForm(request.POST, request.FILES)
+        if 'template_cert' in request.FILES and not templatecert.is_valid():
+            return _refuse_upload(request, templatecert)
         if templatecert.is_valid():
             template_file = request.FILES['template_cert']
             path = os.path.join(BASE_DIR, "static/templates", "Template_Cert.jpg")
@@ -823,6 +839,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         certificatedata = CertDataForm(request.POST, request.FILES)
+        if 'template_signature' in request.FILES and not certificatedata.is_valid():
+            return _refuse_upload(request, certificatedata)
         if certificatedata.is_valid():
             certdata = CertificateData.objects.get(cert_id=1)
             certdata.officer_name = certificatedata.cleaned_data.get('template_name')    
@@ -842,6 +860,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         companyidentity = CompanyIdentityForm(request.POST, request.FILES)
+        if 'company_name' in request.POST and not companyidentity.is_valid():
+            return _refuse_upload(request, companyidentity)
         if companyidentity.is_valid():
             # COMPANY NAME
             theme               = Personalization.objects.get(personalize_id=1)
