@@ -341,6 +341,9 @@ class ChangelogTests(SimpleTestCase):
         for line in self.LINES:
             self.assertIn(line, section)
 
+    def test_the_dropped_reconnect_is_not_announced(self):
+        self.assertNotIn("renews an expired IMAP session", self.unreleased())
+
     def test_the_unreleased_section_has_no_long_dashes(self):
         section = self.unreleased()
         self.assertNotIn("\u2014", section)

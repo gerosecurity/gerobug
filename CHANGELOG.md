@@ -78,8 +78,6 @@
   connected.
 - Install no longer reinstalls or restarts Docker when Docker and the compose
   plugin are already installed, and starts the Docker service if it is stopped.
-- The mail worker renews an expired IMAP session in place instead of briefly
-  marking the mailbox not ready.
 
 ### Security
 
