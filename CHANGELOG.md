@@ -9,7 +9,7 @@
   and 4 for Critical. On upgrade every hunter's score is recomputed once from
   their completed reports, which replaces any manual score correction made in
   Settings > Hall of Fame.
-- Display names that contain a reserved word such as admin, security, support
+- Display names containing a reserved word such as admin, security, support
   or system are replaced with hunter-xxxxxx.
 - Send Calculations is refused until the report has a severity, and bounty
   emails show "Not set" instead of 0.0.
@@ -76,6 +76,8 @@
 - A rejected logo, signature or template upload now shows why.
 - A refused Kanban move explains the status rule even when the mailbox is not
   connected.
+- Install no longer reinstalls or restarts Docker when Docker and the compose
+  plugin are already installed, and starts the Docker service if it is stopped.
 
 ### Security
 

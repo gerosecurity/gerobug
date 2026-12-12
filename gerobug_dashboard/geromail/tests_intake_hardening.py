@@ -151,7 +151,7 @@ class PublicHunterNameTests(TestCase):
         self.assertTrue(geroparser.public_hunter_name("h@example.com", "GERO-SECURITY").startswith("hunter-"))
 
     def test_ordinary_names_are_kept(self):
-        for name in ("James", "Mehmet", "Alice Rivera", "Erin Audit", "Jane Researcher"):
+        for name in ("James", "Mehmet", "Rootkit Rachel", "Badminton Pro", "Jane Researcher"):
             with self.subTest(name=name):
                 self.assertEqual(geroparser.public_hunter_name("h@example.com", name), name)
 
