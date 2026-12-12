@@ -162,7 +162,13 @@ def write_mail(code, payload, Destination, in_reply_to=None, references=None):
                 body = body.replace("~NOTE~", str(payload[3]))
             else:
                 body = body.replace("~NOTE~", safe_html_format(payload[3]))     #REASON / NOTE
-            body = body.replace("~SEVERITY~", html.escape(str(payload[4])))     #SEVERITY
+            severity_text = str(payload[4])
+            try:
+                if float(payload[4]) == 0:
+                    severity_text = "Not set"
+            except (TypeError, ValueError):
+                pass
+            body = body.replace("~SEVERITY~", html.escape(severity_text))       #SEVERITY
             if "~SEVERITY_STRING~" in body:                                     #SEVERITY VECTOR (702)
                 vector = BugReport.objects.filter(pk=payload[0]).values_list('report_severitystring', flat=True).first()
                 body = body.replace("~SEVERITY_STRING~", html.escape(vector or "-"))
@@ -198,8 +204,7 @@ def write_mail(code, payload, Destination, in_reply_to=None, references=None):
                     encoders.encode_base64(attachment)
                     
                     attachment.add_header('Content-Description', nda_filename)
-                    attachment.add_header('Content-Decomposition', 'attachment', filename=nda_filename)        # GMAIL
-                    attachment.add_header('Content-Disposition', 'attachment', filename=nda_filename)          # OUTLOOK
+                    attachment.add_header('Content-Disposition', 'attachment', filename=nda_filename)
 
                     message.attach(attachment)
             
@@ -208,13 +213,12 @@ def write_mail(code, payload, Destination, in_reply_to=None, references=None):
                 cert_filename = payload[0]+"-C.jpg"
                 cert_filepath = os.path.join(MEDIA_ROOT,payload[0],cert_filename)
                 with open(cert_filepath, 'rb') as cert_file:
-                    attachment = MIMEBase('application', 'image/jpeg', Name=cert_filename)
+                    attachment = MIMEBase('image', 'jpeg', name=cert_filename)
                     attachment.set_payload(cert_file.read())
                     encoders.encode_base64(attachment)
                     
                     attachment.add_header('Content-Description', cert_filename)
-                    attachment.add_header('Content-Decomposition', 'attachment', filename=cert_filename)        # GMAIL
-                    attachment.add_header('Content-Disposition', 'attachment', filename=cert_filename)          # OUTLOOK
+                    attachment.add_header('Content-Disposition', 'attachment', filename=cert_filename)
                     
                     message.attach(attachment)
 

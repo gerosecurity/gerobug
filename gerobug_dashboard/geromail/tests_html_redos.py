@@ -15,6 +15,9 @@ def legacy_rm_html_tags(text):
     text = text.replace('&nbsp;', '')
     text = re.sub(r'<br.*?>', '\n', text)
     text = re.sub(r'<div.*?>', '\n', text)
+    for closer in ('</p', '</li', '</tr', '</h1', '</h2', '</h3', '</h4',
+                   '</h5', '</h6', '</blockquote', '</table'):
+        text = re.sub(closer + r'.*?>', '\n', text)
     text = re.sub(r'<.*?>', '', text)
 
     return text

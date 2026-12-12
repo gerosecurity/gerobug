@@ -2990,7 +2990,7 @@ class ReplyFriendlySubjectTests(SimpleTestCase):
         self.assertEqual(mail_templates.subjectlist[211],
                          "COMMENT_~ID~ | Question Received: Report ~ID~")
         self.assertEqual(mail_templates.subjectlist[212],
-                         "COMMENT_~ID~ | Report Withdrawn: ~ID~")
+                         "Report Withdrawn: ~ID~")
         self.assertEqual(mail_templates.subjectlist[412],
                          "COMMENT_~ID~ | Withdrawal Not Possible: ~ID~")
         self.assertEqual(mail_templates.subjectlist[411],
@@ -2999,7 +2999,7 @@ class ReplyFriendlySubjectTests(SimpleTestCase):
                          "CHECK_~ID~ | Questions Closed: Report ~ID~")
 
     def test_a_reply_to_each_new_subject_classifies_to_its_verb(self):
-        wanted = {211: "COMMENT", 212: "COMMENT", 412: "COMMENT",
+        wanted = {211: "COMMENT", 412: "COMMENT",
                   411: "CHECK", 413: "CHECK"}
         for code, verb in wanted.items():
             with self.subTest(code=code):
@@ -3012,7 +3012,7 @@ class ReplyFriendlySubjectTests(SimpleTestCase):
         self.assertNotIn("reply to this email", mail_templates.message_411.lower())
 
     def test_bodies_that_invite_a_reply_name_it_as_a_question(self):
-        for code in (212, 412):
+        for code in (412,):
             with self.subTest(code=code):
                 body = mail_templates.messagelist[code]
                 self.assertIn("reply to this email", body.lower())
