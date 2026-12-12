@@ -34,6 +34,7 @@ EMAIL           = ""
 PWD             = ""
 IMAP_SERVER     = ""
 IMAP_PORT       = 0
+MAX_RENEWALS    = 3
 
 MAILBOX_READY   = False
 PARSER_RUNNING  = False
@@ -1465,6 +1466,7 @@ def run():
 
         session_start_time = time.time()
         loop_count = 0
+        renewals = 0
         while PARSER_RUNNING:
             loop_count += 1
             if loop_count % 30 == 0:
@@ -1476,28 +1478,40 @@ def run():
 
             if not check_connection_alive(mail):
                 logging.getLogger("Gerologger").info("Connection health check failed, renewing session...")
+                renewals += 1
+                if renewals > MAX_RENEWALS:
+                    logging.getLogger("Gerologger").warning(
+                        "IMAP session could not be kept alive, reconnecting from scratch.")
+                    return
                 try:
                     mail = _renew_session(mail, mailbox)
                 except Exception as e:
                     logging.getLogger("Gerologger").info(f"IMAP session renewal failed, reconnecting: {e}")
                     return
-                continue
 
+            polled = False
             try:
                 for folder in folders_to_scan:
                     if folder != 'inbox' and (loop_count % 30 != 0):
                         continue
                     read_mail(mail, folder)
+                polled = True
             except (imaplib.IMAP4.abort, OSError) as e:
                 logging.getLogger("Gerologger").info(f"IMAP connection lost during poll, renewing session: {e}")
+                renewals += 1
+                if renewals > MAX_RENEWALS:
+                    logging.getLogger("Gerologger").warning(
+                        "IMAP session could not be kept alive, reconnecting from scratch.")
+                    return
                 try:
                     mail = _renew_session(mail, mailbox)
                 except Exception as renew_error:
                     logging.getLogger("Gerologger").info(f"IMAP session renewal failed, reconnecting: {renew_error}")
                     return
-                continue
 
-            check_auto_agree()
+            if polled:
+                renewals = 0
+                check_auto_agree()
 
             if loop_count % 2880 == 0:
                 try:
