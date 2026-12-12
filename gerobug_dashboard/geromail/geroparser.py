@@ -449,11 +449,35 @@ def _brand_skeletons():
     return brands
 
 
-def _reserved_hit(skeleton, reserved):
+def _name_words(name):
+    words = set()
+    current = ""
+    for character in normalize("NFKC", name or ""):
+        if character.isalnum():
+            current += character
+            continue
+        if current:
+            words.add(current)
+            current = ""
+    if current:
+        words.add(current)
+    skeletons = set()
+    for word in words:
+        skeleton = _name_skeleton(word)
+        if skeleton:
+            skeletons.add(skeleton)
+            skeletons.add(skeleton.replace('l', 'i'))
+    return skeletons
+
+
+def _reserved_hit(skeleton, reserved, words=frozenset()):
     candidates = {skeleton, skeleton.replace('l', 'i')}
     for word in reserved:
-        if len(word) >= 4:
+        if len(word) >= 6:
             if any(word in candidate for candidate in candidates):
+                return True
+        elif len(word) >= 4:
+            if word in words:
                 return True
         elif word in candidates:
             return True
@@ -464,7 +488,7 @@ def public_hunter_name(email, name):
     name = (name or "").strip()[:30]
     skeleton = _name_skeleton(name)
     reserved = _reserved_skeletons()
-    if len(skeleton) < 3 or _reserved_hit(skeleton, reserved) or any(b in skeleton for b in _brand_skeletons()):
+    if len(skeleton) < 3 or _reserved_hit(skeleton, reserved, _name_words(name)) or any(b in skeleton for b in _brand_skeletons()):
         name = "hunter-" + hashlib.sha256(email.lower().encode()).hexdigest()[:6]
         skeleton = _name_skeleton(name)
     taken = any(_name_skeleton(n) == skeleton for n in
