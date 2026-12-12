@@ -36,7 +36,7 @@ class OperatorFilesSurviveTests(SimpleTestCase):
     def test_the_restart_copies_operator_files_out_before_stopping(self):
         stop = self.restart.index("docker compose down")
         backup = self.restart[:stop]
-        self.assertIn("docker container ls", backup)
+        self.assertIn("docker compose ps -q dashboard", backup)
         for line in ("docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard",
                      "docker cp $GEROBUG_DASHBOARD:/src/gerocert/cert_signature gerobug_dashboard/gerocert/",
                      "docker cp $GEROBUG_DASHBOARD:/src/static/templates gerobug_dashboard/static/",
@@ -311,3 +311,151 @@ class ChangelogTests(SimpleTestCase):
         section = self.unreleased()
         self.assertNotIn("\u2014", section)
         self.assertNotIn("\u2013", section)
+class SingleDashboardContainerTests(SimpleTestCase):
+    LOOKUP = "docker compose ps -q dashboard"
+    MANY_RESTART = "More than one dashboard container matched. Restart stopped; nothing was changed."
+    MANY_UPDATE = "More than one dashboard container matched. Update stopped; nothing was changed."
+    COPY_RESTART = "Could not copy the report files out of the running dashboard. Restart stopped; nothing was changed."
+    COPY_UPDATE = "Could not copy the report files out of the running dashboard. Update stopped; nothing was changed."
+
+    def setUp(self):
+        text = script_text()
+        self.update = text[text.index("Gerobug Updater"):text.index("Gerobug Restarter")]
+        self.restart = text[text.index("Gerobug Restarter"):text.index("Gerobug SSL Renew")]
+
+    def test_no_branch_greps_the_container_list_for_the_dashboard(self):
+        for section in (self.update, self.restart):
+            self.assertNotIn("(_|-){1}dashboard", section)
+
+    def test_both_sections_look_the_dashboard_up_with_compose_ps(self):
+        self.assertIn(self.LOOKUP, self.update)
+        self.assertIn(self.LOOKUP, self.restart)
+
+    def test_both_sections_refuse_more_than_one_match(self):
+        self.assertIn(self.MANY_UPDATE, self.update)
+        self.assertIn(self.MANY_RESTART, self.restart)
+
+    def test_the_restart_refuses_more_than_one_match_before_stopping(self):
+        self.assertLess(self.restart.index(self.MANY_RESTART),
+                        self.restart.index("docker compose down"))
+
+    def test_the_update_refuses_more_than_one_match_before_pulling(self):
+        self.assertLess(self.update.index(self.MANY_UPDATE),
+                        self.update.index("docker compose down"))
+
+    def test_a_failing_report_files_copy_stops_both_actions(self):
+        self.assertIn(self.COPY_UPDATE, self.update)
+        self.assertIn(self.COPY_RESTART, self.restart)
+
+    def test_the_report_files_copy_is_not_tolerated_with_or_true(self):
+        for section in (self.update, self.restart):
+            for line in section.splitlines():
+                if "/src/report_files" in line and "docker cp" in line:
+                    self.assertNotIn("|| true", line, line)
+
+    def test_the_other_copies_still_tolerate_a_missing_file_on_restart(self):
+        stop = self.restart.index("docker compose down")
+        for line in self.restart[:stop].splitlines():
+            if "docker cp" not in line or "/src/report_files" in line:
+                continue
+            if "GEROBUG_DASHBOARD" in line:
+                self.assertTrue(line.rstrip().endswith("|| true"), line)
+
+    def test_the_success_line_follows_the_copies(self):
+        for section in (self.update, self.restart):
+            self.assertIn("copied out of the running", section)
+
+    def test_the_copy_failure_is_refused_before_stopping(self):
+        self.assertLess(self.restart.index(self.COPY_RESTART),
+                        self.restart.index("docker compose down"))
+        self.assertLess(self.update.index(self.COPY_UPDATE),
+                        self.update.index("docker compose down"))
+class DashboardLookupShimTests(SimpleTestCase):
+    def section(self, name, following):
+        text = script_text()
+        return text[text.index(name):text.index(following)]
+
+    def copy_block(self, section):
+        start = section.index('echo "BACKUP CURRENT FILES"')
+        start = section.index("\n", start) + 1
+        return section[start:section.index("docker compose down")]
+
+    def lookup_block(self, section):
+        start = section.index("GEROBUG_DASHBOARD=$(")
+        end = section.index('echo "BACKUP CURRENT FILES"')
+        end = section.rindex("\n", 0, section.rindex("\n", 0, end))
+        return section[start:end]
+
+    def blocks(self):
+        update = self.section("Gerobug Updater", "Gerobug Restarter")
+        restart = self.section("Gerobug Restarter", "Gerobug SSL Renew")
+        return {
+            "restart": (self.copy_block(restart),
+                        "Restart stopped; nothing was changed.", 0),
+            "update": (self.lookup_block(update) + "\n" + self.copy_block(update),
+                       "Update stopped; nothing was changed.", 1),
+        }
+
+    def _shim(self, directory, name, body):
+        path = Path(directory) / name
+        path.write_text("#!/bin/sh\n" + body + "\n")
+        path.chmod(0o755)
+
+    def _run(self, block, ids, failing_copy=None):
+        with tempfile.TemporaryDirectory() as root:
+            binary = Path(root) / "bin"
+            binary.mkdir()
+            calls = Path(root) / "calls.log"
+            calls.write_text("")
+            self._shim(binary, "docker",
+                       'echo "docker $*" >> "$CALLS"\n'
+                       'if [ "$1" = "compose" ] && [ "$2" = "ps" ]; then printf %s "$IDS"; exit 0; fi\n'
+                       'if [ "$1" = "cp" ]; then\n'
+                       '  case "$2" in *"$FAILCOPY") exit 1;; esac\n'
+                       '  exit 0\n'
+                       'fi\nexit 0')
+            self._shim(binary, "sleep", "exit 0")
+            script = Path(root) / "block.sh"
+            script.write_text("GEROBUG_DASHBOARD=\n" + block + "\n")
+            environment = dict(os.environ)
+            environment["CALLS"] = str(calls)
+            environment["IDS"] = ids
+            environment["FAILCOPY"] = failing_copy or "no-such-path"
+            environment["PATH"] = str(binary) + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
+            done = subprocess.run(["/bin/sh", str(script)], cwd=root, env=environment,
+                                  capture_output=True, text=True, timeout=60)
+            return done, calls.read_text()
+
+    def test_one_container_copies_everything_and_succeeds(self):
+        for label, (block, _, _) in self.blocks().items():
+            with self.subTest(section=label):
+                done, calls = self._run(block, "abc123\n")
+                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                self.assertIn("docker cp abc123:/src/report_files", calls)
+                self.assertIn("copied out of the running", done.stdout)
+
+    def test_two_containers_stop_the_action_before_any_copy(self):
+        for label, (block, tail, _) in self.blocks().items():
+            with self.subTest(section=label):
+                done, calls = self._run(block, "abc123\ndef456\n")
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn("More than one dashboard container matched. " + tail,
+                              done.stdout)
+                self.assertNotIn("docker cp", calls)
+
+    def test_a_failing_report_files_copy_stops_the_action(self):
+        for label, (block, tail, _) in self.blocks().items():
+            with self.subTest(section=label):
+                done, calls = self._run(block, "abc123\n",
+                                        failing_copy=":/src/report_files")
+                self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+                self.assertIn("Could not copy the report files out of the running "
+                              "dashboard. " + tail, done.stdout)
+                self.assertNotIn("copied out of the running", done.stdout)
+
+    def test_no_container_keeps_each_sections_own_behaviour(self):
+        for label, (block, _, code) in self.blocks().items():
+            with self.subTest(section=label):
+                done, calls = self._run(block, "")
+                self.assertEqual(done.returncode, code, done.stdout + done.stderr)
+                self.assertNotIn("docker cp", calls)
