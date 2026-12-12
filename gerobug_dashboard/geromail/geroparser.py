@@ -448,11 +448,22 @@ def _brand_skeletons():
     return brands
 
 
+def _reserved_hit(skeleton, reserved):
+    candidates = {skeleton, skeleton.replace('l', 'i')}
+    for word in reserved:
+        if len(word) >= 4:
+            if any(word in candidate for candidate in candidates):
+                return True
+        elif word in candidates:
+            return True
+    return False
+
+
 def public_hunter_name(email, name):
     name = (name or "").strip()[:30]
     skeleton = _name_skeleton(name)
     reserved = _reserved_skeletons()
-    if len(skeleton) < 3 or skeleton in reserved or any(b in skeleton for b in _brand_skeletons()):
+    if len(skeleton) < 3 or _reserved_hit(skeleton, reserved) or any(b in skeleton for b in _brand_skeletons()):
         name = "hunter-" + hashlib.sha256(email.lower().encode()).hexdigest()[:6]
         skeleton = _name_skeleton(name)
     taken = any(_name_skeleton(n) == skeleton for n in

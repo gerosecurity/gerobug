@@ -132,10 +132,10 @@ class ReservedDisplayNameTests(TestCase):
 
     SCREENED = ('Security Team', 'Admin Support', 'System', 'Secur1ty Team',
                 'Support Desk', 'Sys Admin', 'System Notifications',
-                'Nullbyte', 'Rootkit Hunter')
+                'Nullbyte', 'Rootkit Hunter', 'Badminton Pro')
 
     KEPT = ('Alice Rivera', 'Bob Sec', 'Erin Audit', 'Carol H',
-            'Jane Researcher', 'Mehmet', 'Badminton Pro')
+            'Jane Researcher', 'Mehmet')
 
     def test_names_containing_a_reserved_word_are_replaced(self):
         for name in self.SCREENED:
