@@ -337,15 +337,17 @@ def KanbanMove(request, id):
     if new_status not in ALLOWED_TARGETS:
         return JsonResponse({'error': 'status not movable on the board'}, status=400)
 
-    if not geroparser.check_mailbox_status():
-        logging.getLogger("Gerologger").error("Mailbox is not ready.")
-        return JsonResponse({'error': 'Mailbox is not ready - status changes are disabled until the mailbox is configured.'}, status=409)
-
-    report = BugReport.objects.get(report_id=id)
+    report = BugReport.objects.filter(report_id=id).first()
+    if report is None:
+        return JsonResponse({'error': 'unknown report'}, status=404)
     if report.report_status not in MOVABLE_SOURCES:
         return JsonResponse({'error': 'report cannot be moved from its current status'}, status=400)
     if report.report_status == new_status:
         return JsonResponse({'status': 'unchanged'})
+
+    if not geroparser.check_mailbox_status():
+        logging.getLogger("Gerologger").error("Mailbox is not ready.")
+        return JsonResponse({'error': 'Mailbox is not ready - status changes are disabled until the mailbox is configured.'}, status=409)
 
     report.report_status = new_status
     report.last_email_code = 301
@@ -403,6 +405,10 @@ def FormHandler(request, id, complete):
                     code = 704 #COMPLETE
                     logging.getLogger("Gerologger").info("REPORT "+str(id)+" STATUS UPDATED (COMPLETE) BY "+str(request.user.username))
                 
+                if code == 702 and not report.report_severity:
+                    messages.error(request, "Set the severity before sending the bounty calculation.")
+                    return redirect(reverse('report_detail', kwargs={'pk': report.report_id}))
+
                 if geroparser.check_mailbox_status():
                     # TRIGGER COMPANY ACTION WITH THREADING
                     def trigger_company_action(report):
@@ -620,6 +626,16 @@ def send_password_reset_link(request, user):
     return geromailer.write_mail_raw(subject, body, user.email)
 
 
+def _refuse_upload(request, form):
+    for _field, _errors in form.errors.items():
+        for _err in _errors:
+            logging.getLogger("Gerologger").error("Upload refused: " + str(_err))
+            messages.error(request, _err)
+            return redirect('setting')
+    messages.error(request, "The uploaded file was refused.")
+    return redirect('setting')
+
+
 @login_required
 @user_passes_test(lambda u: u.is_superuser)
 def AdminSetting(request):
@@ -783,6 +799,8 @@ def AdminSetting(request):
             return redirect("setting")
         
         templatereport = TemplateReportForm(request.POST, request.FILES)
+        if 'template_report' in request.FILES and not templatereport.is_valid():
+            return _refuse_upload(request, templatereport)
         if templatereport.is_valid():
             template_file = request.FILES['template_report']
             path = os.path.join(BASE_DIR, "static/templates", "Template_Report.docx")
@@ -796,6 +814,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         templatenda = TemplateNDAForm(request.POST, request.FILES)
+        if 'template_nda' in request.FILES and not templatenda.is_valid():
+            return _refuse_upload(request, templatenda)
         if templatenda.is_valid():
             template_file = request.FILES['template_nda']
             path = os.path.join(BASE_DIR, "static/templates", "Template_NDA.pdf")
@@ -809,6 +829,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         templatecert = TemplateCertForm(request.POST, request.FILES)
+        if 'template_cert' in request.FILES and not templatecert.is_valid():
+            return _refuse_upload(request, templatecert)
         if templatecert.is_valid():
             template_file = request.FILES['template_cert']
             path = os.path.join(BASE_DIR, "static/templates", "Template_Cert.jpg")
@@ -823,6 +845,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         certificatedata = CertDataForm(request.POST, request.FILES)
+        if 'template_signature' in request.FILES and not certificatedata.is_valid():
+            return _refuse_upload(request, certificatedata)
         if certificatedata.is_valid():
             certdata = CertificateData.objects.get(cert_id=1)
             certdata.officer_name = certificatedata.cleaned_data.get('template_name')    
@@ -842,6 +866,8 @@ def AdminSetting(request):
             return redirect('setting')
         
         companyidentity = CompanyIdentityForm(request.POST, request.FILES)
+        if 'company_name' in request.POST and not companyidentity.is_valid():
+            return _refuse_upload(request, companyidentity)
         if companyidentity.is_valid():
             # COMPANY NAME
             theme               = Personalization.objects.get(personalize_id=1)
