@@ -9,6 +9,12 @@
   and 4 for Critical. On upgrade every hunter's score is recomputed once from
   their completed reports, which replaces any manual score correction made in
   Settings > Hall of Fame.
+- Display names that contain a reserved word such as admin, security, support
+  or system are replaced with hunter-xxxxxx.
+- Send Calculations is refused until the report has a severity, and bounty
+  emails show "Not set" instead of 0.0.
+- The withdrawal confirmation no longer asks the hunter to reply, because
+  replies to a withdrawn report are refused.
 
 ### Hall of Fame
 
@@ -61,6 +67,15 @@
   without stray line breaks. A subject that starts with a known command but
   can't be read now gets a reply naming that command, not the generic
   "could not recognise the command" message.
+- HTML-only emails (common from Gmail and Outlook rich text) are read correctly
+  when each field is in its own paragraph.
+- The mail worker connects to the IMAP port set in Settings instead of always
+  993.
+- The uploaded certificate signature is kept on Update and Restart.
+- Certificate attachments are sent as image/jpeg.
+- A rejected logo, signature or template upload now shows why.
+- A refused Kanban move explains the status rule even when the mailbox is not
+  connected.
 
 ### Security
 

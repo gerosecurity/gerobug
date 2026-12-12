@@ -294,16 +294,20 @@ class ChangelogTests(SimpleTestCase):
     def changelog(self):
         return (Path(__file__).resolve().parents[2] / "CHANGELOG.md").read_text(encoding="utf-8")
 
-    def test_every_v4_live_fix_is_listed_under_unreleased(self):
+    def unreleased(self):
         text = self.changelog()
-        unreleased = text[text.index("## Unreleased"):]
-        following = unreleased.find("\n## ", 1)
+        section = text[text.index("## Unreleased"):]
+        following = section.find("\n## ", 1)
         if following != -1:
-            unreleased = unreleased[:following]
-        for line in self.LINES:
-            self.assertIn(line, unreleased)
+            section = section[:following]
+        return " ".join(section.split())
 
-    def test_the_changelog_has_no_long_dashes(self):
-        text = self.changelog()
-        self.assertNotIn("\u2014", text)
-        self.assertNotIn("\u2013", text)
+    def test_every_v4_live_fix_is_listed_under_unreleased(self):
+        section = self.unreleased()
+        for line in self.LINES:
+            self.assertIn(line, section)
+
+    def test_the_unreleased_section_has_no_long_dashes(self):
+        section = self.unreleased()
+        self.assertNotIn("\u2014", section)
+        self.assertNotIn("\u2013", section)

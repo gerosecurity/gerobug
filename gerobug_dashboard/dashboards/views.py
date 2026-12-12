@@ -337,15 +337,17 @@ def KanbanMove(request, id):
     if new_status not in ALLOWED_TARGETS:
         return JsonResponse({'error': 'status not movable on the board'}, status=400)
 
-    if not geroparser.check_mailbox_status():
-        logging.getLogger("Gerologger").error("Mailbox is not ready.")
-        return JsonResponse({'error': 'Mailbox is not ready - status changes are disabled until the mailbox is configured.'}, status=409)
-
-    report = BugReport.objects.get(report_id=id)
+    report = BugReport.objects.filter(report_id=id).first()
+    if report is None:
+        return JsonResponse({'error': 'unknown report'}, status=404)
     if report.report_status not in MOVABLE_SOURCES:
         return JsonResponse({'error': 'report cannot be moved from its current status'}, status=400)
     if report.report_status == new_status:
         return JsonResponse({'status': 'unchanged'})
+
+    if not geroparser.check_mailbox_status():
+        logging.getLogger("Gerologger").error("Mailbox is not ready.")
+        return JsonResponse({'error': 'Mailbox is not ready - status changes are disabled until the mailbox is configured.'}, status=409)
 
     report.report_status = new_status
     report.last_email_code = 301
@@ -403,6 +405,10 @@ def FormHandler(request, id, complete):
                     code = 704 #COMPLETE
                     logging.getLogger("Gerologger").info("REPORT "+str(id)+" STATUS UPDATED (COMPLETE) BY "+str(request.user.username))
                 
+                if code == 702 and not report.report_severity:
+                    messages.error(request, "Set the severity before sending the bounty calculation.")
+                    return redirect(reverse('report_detail', kwargs={'pk': report.report_id}))
+
                 if geroparser.check_mailbox_status():
                     # TRIGGER COMPANY ACTION WITH THREADING
                     def trigger_company_action(report):

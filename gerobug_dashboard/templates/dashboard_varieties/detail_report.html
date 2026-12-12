@@ -355,6 +355,9 @@
                 <button class="amend-btn" data-bs-toggle="modal" type="button" data-bs-target="#request_button">Request Amend</button>
                 {% elif reportstatus == 'Bounty Calculation' %}
                 <button class="amend-btn" data-bs-toggle="modal" type="button" data-bs-target="#request_button">Send Calculations</button>
+                {% if not object.report_severity %}
+                <div class="form-text">Set the severity before sending the bounty calculation.</div>
+                {% endif %}
                 {% if object.auto_accept_at %}
                 <form method="POST" action="{% url 'report_send_reminder' object.pk %}" style="display:inline">
                     {% csrf_token %}
