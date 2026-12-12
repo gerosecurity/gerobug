@@ -8,9 +8,10 @@ from django.contrib.messages import get_messages
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
+from django.utils import timezone
 
-from dashboards.models import (BlacklistRule, CertificateData, Personalization,
-                               StaticRules)
+from dashboards.models import (BlacklistRule, BugReport, CertificateData,
+                               Personalization, ReportStatus, StaticRules)
 from prerequisites.models import MailBox
 
 
@@ -158,3 +159,151 @@ class RejectedUploadTests(SettingsFixture):
         self.assertEqual(self.notes(response), ["Blacklist rule updated successfully!"])
         for path in self.guarded.values():
             self.assertEqual(path.read_bytes(), self.ORIGINAL)
+
+
+class SettingsHelpTextTests(SettingsFixture):
+    def test_the_override_help_line_is_not_muted(self):
+        html = self.client.get(reverse("setting")).content.decode()
+        self.assertNotIn("form-text text-muted", html)
+        self.assertIn('<small class="form-text">', html)
+
+
+class KanbanRefusalReasonTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="reviewer-kanban", password="x")
+        self.client.force_login(self.user)
+        MailBox.objects.create(mailbox_id=1, email="ops@example.com", password="pw", mailbox_status=0)
+        self.report = BugReport.objects.create(
+            report_id="KB12CD34EF56",
+            report_datetime=timezone.now(),
+            hunter_email="hunter@example.com",
+            report_reviewer="reviewer",
+            report_summary="s",
+            report_severitytype="",
+            report_status=7,
+        )
+
+    def move(self, new_status, report_id="KB12CD34EF56"):
+        with mock.patch("dashboards.views.geroparser.check_mailbox_status", return_value=False), \
+                mock.patch("dashboards.views.threading.Thread") as thread:
+            response = self.client.post(reverse("kanban_move", kwargs={"id": report_id}),
+                                        {"new_status": new_status})
+        return response, thread
+
+    def test_an_illegal_source_status_explains_the_rule_even_without_a_mailbox(self):
+        response, thread = self.move(2)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"], "report cannot be moved from its current status")
+        thread.assert_not_called()
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.report_status, 7)
+
+    def test_a_legal_move_without_a_mailbox_still_returns_409(self):
+        self.report.report_status = 1
+        self.report.save()
+        response, thread = self.move(2)
+        self.assertEqual(response.status_code, 409)
+        thread.assert_not_called()
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.report_status, 1)
+
+    def test_an_unknown_report_is_404(self):
+        response, _ = self.move(2, report_id="ZZ99ZZ99ZZ99")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["error"], "unknown report")
+
+
+class SendCalculationsNeedsSeverityTests(TestCase):
+    STATUS_NAMES = ["Not Valid", "Need To Review", "In Review", "Fixing", "Fixing (Retest)",
+                    "Bounty Calculation", "Bounty in Process", "Completed"]
+    MESSAGE = "Set the severity before sending the bounty calculation."
+
+    def setUp(self):
+        for index, name in enumerate(self.STATUS_NAMES):
+            ReportStatus.objects.get_or_create(status_id=index, defaults={"status_name": name})
+        Personalization.objects.get_or_create(personalize_id=1)
+        MailBox.objects.create(mailbox_id=1, email="ops@example.com", password="pw", mailbox_status=1)
+        self.admin = User.objects.create_superuser("admin-sev", "admin-sev@example.com", "x")
+        self.client.force_login(self.admin)
+        self.report = BugReport.objects.create(
+            report_id="SV12CD34EF56",
+            report_datetime=timezone.now(),
+            hunter_email="hunter@example.com",
+            report_reviewer="reviewer",
+            report_title="Test finding",
+            report_summary="s",
+            report_severity=0,
+            report_severitytype="",
+            report_status=5,
+        )
+
+    def send(self):
+        with mock.patch("dashboards.views.geroparser.check_mailbox_status", return_value=True), \
+                mock.patch("dashboards.views.geroparser.company_action") as action, \
+                mock.patch("dashboards.views.threading.Thread") as thread:
+            response = self.client.post(
+                reverse("form_handler", kwargs={"id": self.report.report_id, "complete": "0"}),
+                {"reasons": "The bounty is calculated as agreed."})
+        return response, action, thread
+
+    def notes(self, response):
+        return [str(m) for m in get_messages(response.wsgi_request)]
+
+    def test_severity_zero_is_refused_and_sends_nothing(self):
+        response, action, thread = self.send()
+        self.assertRedirects(response,
+                             reverse("report_detail", kwargs={"pk": self.report.report_id}),
+                             fetch_redirect_response=False)
+        self.assertIn(self.MESSAGE, self.notes(response))
+        action.assert_not_called()
+        thread.assert_not_called()
+        self.report.refresh_from_db()
+        self.assertEqual(self.report.report_status, 5)
+
+    def test_a_set_severity_still_sends(self):
+        self.report.report_severity = 7.5
+        self.report.save()
+        response, _, thread = self.send()
+        self.assertNotIn(self.MESSAGE, self.notes(response))
+        thread.assert_called_once()
+
+    def test_the_report_page_explains_the_rule_at_severity_zero(self):
+        html = self.client.get(reverse("report_detail", kwargs={"pk": self.report.report_id})).content.decode()
+        self.assertIn(self.MESSAGE, html)
+
+    def test_the_report_page_does_not_explain_the_rule_once_a_severity_is_set(self):
+        self.report.report_severity = 7.5
+        self.report.save()
+        html = self.client.get(reverse("report_detail", kwargs={"pk": self.report.report_id})).content.decode()
+        self.assertNotIn(self.MESSAGE, html)
+
+
+class ChangelogTests(SimpleTestCase):
+    LINES = [
+        "HTML-only emails (common from Gmail and Outlook rich text) are read correctly when each field is in its own paragraph.",
+        "The mail worker connects to the IMAP port set in Settings instead of always 993.",
+        "The uploaded certificate signature is kept on Update and Restart.",
+        "Certificate attachments are sent as image/jpeg.",
+        "A rejected logo, signature or template upload now shows why.",
+        "Display names that contain a reserved word such as admin, security, support or system are replaced with hunter-xxxxxx.",
+        "Send Calculations is refused until the report has a severity, and bounty emails show \"Not set\" instead of 0.0.",
+        "The withdrawal confirmation no longer asks the hunter to reply, because replies to a withdrawn report are refused.",
+        "A refused Kanban move explains the status rule even when the mailbox is not connected.",
+    ]
+
+    def changelog(self):
+        return (Path(__file__).resolve().parents[2] / "CHANGELOG.md").read_text(encoding="utf-8")
+
+    def test_every_v4_live_fix_is_listed_under_unreleased(self):
+        text = self.changelog()
+        unreleased = text[text.index("## Unreleased"):]
+        following = unreleased.find("\n## ", 1)
+        if following != -1:
+            unreleased = unreleased[:following]
+        for line in self.LINES:
+            self.assertIn(line, unreleased)
+
+    def test_the_changelog_has_no_long_dashes(self):
+        text = self.changelog()
+        self.assertNotIn("\u2014", text)
+        self.assertNotIn("\u2013", text)
