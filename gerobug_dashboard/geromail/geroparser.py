@@ -476,7 +476,7 @@ def _reserved_hit(skeleton, reserved, words=frozenset()):
             if any(word in candidate for candidate in candidates):
                 return True
         elif len(word) >= 4:
-            if word in words:
+            if word in words or word in candidates:
                 return True
         elif word in candidates:
             return True

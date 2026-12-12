@@ -165,6 +165,27 @@ class InstallerDockerShimTests(SimpleTestCase):
             self.assertIn(DEAD_DAEMON, done.stdout)
             self.assertNotIn("apt-get", calls)
 
+    def test_a_docker_usable_without_sudo_is_left_alone(self):
+        for block in docker_blocks():
+            with tempfile.TemporaryDirectory() as root:
+                binary = Path(root) / "bin"
+                binary.mkdir()
+                calls = Path(root) / "calls.log"
+                calls.write_text("")
+                self._shim(binary, "docker", 'echo "docker $*" >> "$CALLS"\nexit 0')
+                self._shim(binary, "sudo", 'echo "sudo $*" >> "$CALLS"\nexit 1')
+                self._shim(binary, "systemctl", 'echo "systemctl $*" >> "$CALLS"\nexit 1')
+                script = Path(root) / "block.sh"
+                script.write_text(block + "\n")
+                environment = dict(os.environ)
+                environment["CALLS"] = str(calls)
+                environment["PATH"] = str(binary) + os.pathsep + "/usr/bin" + os.pathsep + "/bin"
+                done = subprocess.run(["/bin/sh", str(script)], env=environment,
+                                      capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stdout)
+                self.assertNotIn("sudo", calls.read_text())
+                self.assertNotIn(DEAD_DAEMON, done.stdout)
+
     def test_a_missing_compose_plugin_is_installed(self):
         for block in docker_blocks():
             done, calls = self._run(block, docker_present=True, compose_present=False)

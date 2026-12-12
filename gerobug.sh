@@ -1,5 +1,7 @@
 #!/bin/bash
 
+cd "$(dirname "$(readlink -f "$0")")" || exit 1
+
 echo "
  ______     ______     ______     ______     ______     __  __     ______    
 /\  ___\   /\  ___\   /\  == \   /\  __ \   /\  == \   /\ \/\ \   /\  ___\   
@@ -136,10 +138,10 @@ case $ACTION in
             echo "Docker is already installed, skipping Docker setup."
             echo "================================"
 
-            if ! sudo docker info > /dev/null 2>&1; then
+            if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
                 echo "The Docker service is not running, starting it..."
                 sudo systemctl enable --now docker
-                if ! sudo docker info > /dev/null 2>&1; then
+                if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
                     echo "Docker is installed but its service could not be started. Start Docker and run the installer again."
                     exit 1
                 fi
@@ -281,10 +283,10 @@ case $ACTION in
         echo "Docker is already installed, skipping Docker setup."
         echo "================================"
 
-        if ! sudo docker info > /dev/null 2>&1; then
+        if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
             echo "The Docker service is not running, starting it..."
             sudo systemctl enable --now docker
-            if ! sudo docker info > /dev/null 2>&1; then
+            if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then
                 echo "Docker is installed but its service could not be started. Start Docker and run the installer again."
                 exit 1
             fi
@@ -410,6 +412,11 @@ case $ACTION in
         exit 1
     fi
 
+    if ! docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard; then
+        echo "Could not copy the report files out of the running dashboard. Update stopped; nothing was changed."
+        exit 1
+    fi
+
     echo -e "\n=========================="
     echo "PULL LATEST UPDATES"
     echo "=========================="
@@ -461,10 +468,6 @@ case $ACTION in
     docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_web/static/ || true
     docker cp $GEROBUG_DASHBOARD:/src/static/logo.png gerobug_dashboard/static/ || true
     docker cp $GEROBUG_DASHBOARD:/src/static/templates gerobug_dashboard/static/ || true
-    if ! docker cp $GEROBUG_DASHBOARD:/src/report_files gerobug_dashboard; then
-        echo "Could not copy the report files out of the running dashboard. Update stopped; nothing was changed."
-        exit 1
-    fi
     docker cp $GEROBUG_DASHBOARD:/src/gerobug_host gerobug_dashboard || true
     docker cp $GEROBUG_DASHBOARD:/src/gerocert/cert_signature gerobug_dashboard/gerocert/ || true
     echo "Your logo, templates, report files, host file and certificate signature are copied out of the running container."

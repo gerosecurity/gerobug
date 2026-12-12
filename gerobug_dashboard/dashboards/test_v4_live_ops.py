@@ -494,3 +494,24 @@ class DashboardLookupShimTests(SimpleTestCase):
                 done, calls = self._run(block, "")
                 self.assertEqual(done.returncode, code, done.stdout + done.stderr)
                 self.assertNotIn("docker cp", calls)
+
+
+class UpdateRefusesBeforeThePullTests(SimpleTestCase):
+
+    REFUSAL = "Could not copy the report files out of the running dashboard. Update stopped; nothing was changed."
+
+    def test_the_report_files_are_copied_out_before_the_pull(self):
+        text = script_text()
+        self.assertEqual(text.count(self.REFUSAL), 1)
+        self.assertLess(text.index(self.REFUSAL), text.index("git merge --ff-only"))
+
+    def test_a_working_docker_without_sudo_is_left_alone(self):
+        text = script_text()
+        self.assertNotIn("if ! sudo docker info > /dev/null 2>&1; then", text)
+        self.assertIn("if ! docker info > /dev/null 2>&1 && ! sudo docker info > /dev/null 2>&1; then", text)
+
+    def test_the_script_runs_from_its_own_directory(self):
+        text = script_text()
+        line = 'cd "$(dirname "$(readlink -f "$0")")" || exit 1'
+        self.assertIn(line, text)
+        self.assertLess(text.index(line), text.index("docker compose"))

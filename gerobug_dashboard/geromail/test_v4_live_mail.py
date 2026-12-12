@@ -377,3 +377,19 @@ class WithdrawWordingTests(SimpleTestCase):
     def test_412_keeps_its_comment_subject(self):
         self.assertEqual(mail_templates.subjectlist[412],
                          'COMMENT_~ID~ | Withdrawal Not Possible: ~ID~')
+
+
+class SpacedReservedWordTests(TestCase):
+
+    SCREENED = ('A d m i n', 'a.d.m.i.n', 'Ad-m-in', 'r o o t', 'R.O.O.T', 'N u l l', 'n-u-l-l')
+
+    def test_a_reserved_word_spelled_with_separators_is_still_screened(self):
+        for name in self.SCREENED:
+            with self.subTest(name=name):
+                self.assertTrue(
+                    geroparser.public_hunter_name('h@example.com', name).startswith('hunter-'))
+
+    def test_names_that_only_contain_the_letters_are_still_kept(self):
+        for name in ('Padmini Rao', 'Rootkit Hunter', 'Nullbyte', 'Administrating Co'):
+            with self.subTest(name=name):
+                self.assertEqual(geroparser.public_hunter_name('h@example.com', name), name)
