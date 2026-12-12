@@ -34,7 +34,6 @@ EMAIL           = ""
 PWD             = ""
 IMAP_SERVER     = ""
 IMAP_PORT       = 0
-MAX_RENEWALS    = 3
 
 MAILBOX_READY   = False
 PARSER_RUNNING  = False
@@ -1437,21 +1436,6 @@ def check_auto_agree():
             logging.getLogger("Gerologger").error(
                 f"Auto-agree check failed for {candidate.report_id}: {e}")
 
-def _renew_session(mail, mailbox):
-    if mail:
-        try:
-            mail.logout()
-        except Exception:
-            try:
-                mail.shutdown()
-            except Exception:
-                pass
-    renewed = _connect(mailbox)
-    renewed.login(EMAIL, PWD)
-    logging.getLogger("Gerologger").info("IMAP session renewed.")
-    return renewed
-
-
 # RUN GEROMAIL MODULES
 def run():
     global EMAIL, PWD, MAILBOX_READY, PARSER_RUNNING, IMAP_SERVER, IMAP_PORT
@@ -1493,7 +1477,6 @@ def run():
 
         session_start_time = time.time()
         loop_count = 0
-        renewals = 0
         while PARSER_RUNNING:
             loop_count += 1
             if loop_count % 30 == 0:
@@ -1504,41 +1487,19 @@ def run():
                 return
 
             if not check_connection_alive(mail):
-                logging.getLogger("Gerologger").info("Connection health check failed, renewing session...")
-                renewals += 1
-                if renewals > MAX_RENEWALS:
-                    logging.getLogger("Gerologger").warning(
-                        "IMAP session could not be kept alive, reconnecting from scratch.")
-                    return
-                try:
-                    mail = _renew_session(mail, mailbox)
-                except Exception as e:
-                    logging.getLogger("Gerologger").info(f"IMAP session renewal failed, reconnecting: {e}")
-                    return
+                logging.getLogger("Gerologger").info("Connection health check failed, reconnecting...")
+                return
 
-            polled = False
             try:
                 for folder in folders_to_scan:
                     if folder != 'inbox' and (loop_count % 30 != 0):
                         continue
                     read_mail(mail, folder)
-                polled = True
             except (imaplib.IMAP4.abort, OSError) as e:
-                logging.getLogger("Gerologger").info(f"IMAP connection lost during poll, renewing session: {e}")
-                renewals += 1
-                if renewals > MAX_RENEWALS:
-                    logging.getLogger("Gerologger").warning(
-                        "IMAP session could not be kept alive, reconnecting from scratch.")
-                    return
-                try:
-                    mail = _renew_session(mail, mailbox)
-                except Exception as renew_error:
-                    logging.getLogger("Gerologger").info(f"IMAP session renewal failed, reconnecting: {renew_error}")
-                    return
+                logging.getLogger("Gerologger").info(f"IMAP connection lost during poll, reconnecting: {e}")
+                return
 
-            if polled:
-                renewals = 0
-                check_auto_agree()
+            check_auto_agree()
 
             if loop_count % 2880 == 0:
                 try:
