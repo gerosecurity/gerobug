@@ -188,16 +188,14 @@ message_211 = _wrap(
     + _SIGNOFF
 )
 
-subject_212 = "COMMENT_~ID~ | Report Withdrawn: ~ID~"
+subject_212 = "Report Withdrawn: ~ID~"
 message_212 = _wrap(
     _HELLO
     + _para("We have withdrawn Report ID <b>~ID~</b> (<b>~TITLE~</b>) at your request. "
             "It is now closed and our team will take it no further.")
-    + _para("Nothing else is needed from you. If you withdrew it by mistake, reply to "
-            "this email: your reply reaches our team as a question about this "
-            "report, and they can reopen it.")
-    + _para("You are welcome to send the finding again later with the subject "
-            "\"<b>SUBMIT_Your report title</b>\".")
+    + _para("Nothing else is needed from you. If you withdrew it by mistake, contact "
+            "the program team through the channel listed on the Rules page and quote "
+            "Report ID <b>~ID~</b>, or send the finding again with a new SUBMIT.")
     + _SIGNOFF
 )
 
