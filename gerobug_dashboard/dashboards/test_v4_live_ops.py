@@ -1,6 +1,17 @@
+import shutil
+import tempfile
 from pathlib import Path
+from unittest import mock
 
-from django.test import SimpleTestCase
+from django.contrib.auth.models import User
+from django.contrib.messages import get_messages
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase
+from django.urls import reverse
+
+from dashboards.models import (BlacklistRule, CertificateData, Personalization,
+                               StaticRules)
+from prerequisites.models import MailBox
 
 
 def script_text():
@@ -38,3 +49,112 @@ class OperatorFilesSurviveTests(SimpleTestCase):
         for line in self.restart[:stop].splitlines():
             if "docker cp $GEROBUG_DASHBOARD" in line:
                 self.assertTrue(line.rstrip().endswith("|| true"), line)
+
+
+class SettingsFixture(TestCase):
+    def setUp(self):
+        Personalization.objects.get_or_create(personalize_id=1)
+        BlacklistRule.objects.get_or_create(rule_id=1)
+        StaticRules.objects.get_or_create(pk=1)
+        CertificateData.objects.get_or_create(
+            cert_id=1, defaults={"officer_name": "Officer", "officer_title": "Title"})
+        MailBox.objects.create(mailbox_id=1, email="ops@example.com", password="pw", mailbox_status=1)
+        self.admin = User.objects.create_superuser("admin-ops", "admin-ops@example.com", "x")
+        self.client.force_login(self.admin)
+
+    def notes(self, response):
+        return [str(m) for m in get_messages(response.wsgi_request)]
+
+
+class RejectedUploadTests(SettingsFixture):
+    PNG = (b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
+           b"\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01\r\n\x2d\xb4"
+           b"\x00\x00\x00\x00IEND\xaeB`\x82")
+    ORIGINAL = b"ORIGINAL OPERATOR FILE"
+
+    def setUp(self):
+        super().setUp()
+        directory = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, directory, True)
+        self.base = Path(directory)
+        (self.base / "static" / "templates").mkdir(parents=True)
+        (self.base / "gerocert").mkdir(parents=True)
+        self.guarded = {
+            "report": self.base / "static" / "templates" / "Template_Report.docx",
+            "nda": self.base / "static" / "templates" / "Template_NDA.pdf",
+            "cert": self.base / "static" / "templates" / "Template_Cert.jpg",
+            "signature": self.base / "gerocert" / "cert_signature",
+            "logo": self.base / "static" / "logo.png",
+        }
+        for path in self.guarded.values():
+            path.write_bytes(self.ORIGINAL)
+
+    def post(self, data):
+        with mock.patch("dashboards.views.BASE_DIR", str(self.base)), \
+                mock.patch("gerocert.gerocert.generate_sample") as sample:
+            response = self.client.post(reverse("setting"), data)
+        return response, sample
+
+    def assert_refused(self, data, message, keys):
+        response, sample = self.post(data)
+        self.assertRedirects(response, reverse("setting"), fetch_redirect_response=False)
+        self.assertEqual(self.notes(response), [message])
+        sample.assert_not_called()
+        for key in keys:
+            self.assertEqual(self.guarded[key].read_bytes(), self.ORIGINAL)
+
+    def test_a_text_file_named_png_as_logo_is_refused_with_a_reason(self):
+        self.assert_refused(
+            {"company_name": "Gerobug",
+             "company_logo": SimpleUploadedFile("logo.png", b"this is plain text", content_type="image/png")},
+            "Only image file is allowed.", ["logo"])
+
+    def test_a_text_file_named_png_as_signature_is_refused_with_a_reason(self):
+        self.assert_refused(
+            {"template_name": "Officer", "template_title": "Title",
+             "template_signature": SimpleUploadedFile("sign.png", b"this is plain text", content_type="image/png")},
+            "Only image file is allowed.", ["signature"])
+
+    def test_a_text_file_named_jpg_as_certificate_template_is_refused_with_a_reason(self):
+        self.assert_refused(
+            {"template_cert": SimpleUploadedFile("cert.jpg", b"this is plain text", content_type="image/jpeg")},
+            "Only image file is allowed.", ["cert"])
+
+    def test_a_text_file_named_pdf_as_nda_template_is_refused_with_a_reason(self):
+        self.assert_refused(
+            {"template_nda": SimpleUploadedFile("nda.pdf", b"this is plain text", content_type="application/pdf")},
+            "Only PDF is allowed.", ["nda"])
+
+    def test_a_text_file_named_docx_as_report_template_is_refused_with_a_reason(self):
+        self.assert_refused(
+            {"template_report": SimpleUploadedFile("report.docx", b"this is plain text", content_type="application/octet-stream")},
+            "Only DOCX is allowed.", ["report"])
+
+    def test_a_valid_logo_still_replaces_the_file(self):
+        response, sample = self.post(
+            {"company_name": "Gerobug",
+             "company_logo": SimpleUploadedFile("logo.png", self.PNG, content_type="image/png")})
+        self.assertRedirects(response, reverse("setting"), fetch_redirect_response=False)
+        self.assertIn("Company Identity updated successfully!", self.notes(response))
+        self.assertEqual(self.guarded["logo"].read_bytes(), self.PNG)
+        sample.assert_called_once()
+
+    def test_a_valid_signature_still_replaces_the_file(self):
+        response, _ = self.post(
+            {"template_name": "New Officer", "template_title": "New Title",
+             "template_signature": SimpleUploadedFile("sign.png", self.PNG, content_type="image/png")})
+        self.assertIn("Certificate Data updated successfully!", self.notes(response))
+        self.assertEqual(self.guarded["signature"].read_bytes(), self.PNG)
+        self.assertEqual(CertificateData.objects.get(cert_id=1).officer_name, "New Officer")
+
+    def test_a_company_name_without_a_logo_still_saves(self):
+        response, _ = self.post({"company_name": "Renamed"})
+        self.assertIn("Company Identity updated successfully!", self.notes(response))
+        self.assertEqual(Personalization.objects.get(personalize_id=1).company_name, "Renamed")
+        self.assertEqual(self.guarded["logo"].read_bytes(), self.ORIGINAL)
+
+    def test_an_unrelated_post_does_not_report_upload_errors(self):
+        response, _ = self.post({"max_counter": 11, "buffer_monitor": 61, "buffer_blacklist": 3601})
+        self.assertEqual(self.notes(response), ["Blacklist rule updated successfully!"])
+        for path in self.guarded.values():
+            self.assertEqual(path.read_bytes(), self.ORIGINAL)
