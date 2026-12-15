@@ -2,6 +2,6 @@ Pillow==13.0.0
 django-bleach
 django-colorfield==0.10.1
 django-quill-editor
-django==6.1.2
+django==6.1.4
 gunicorn==23.0.0
 psycopg2
